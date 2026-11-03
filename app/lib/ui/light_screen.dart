@@ -42,13 +42,7 @@ class _LightScreenState extends ConsumerState<LightScreen> {
   Widget build(BuildContext context) {
     final provider = lightProvider(widget.device.id);
     // L'appareil à jour (après un renommage depuis cet écran).
-    final device =
-        ref
-            .watch(devicesProvider)
-            .value
-            ?.where((d) => d.id == widget.device.id)
-            .firstOrNull ??
-        widget.device;
+    final device = ref.watch(deviceProvider(widget.device.id)) ?? widget.device;
     final view = ref.watch(provider);
     final controller = ref.read(provider.notifier);
     final light = view.light;
@@ -205,8 +199,6 @@ class _ColorChooser extends StatelessWidget {
   final ValueChanged<LightState> onChanged;
 
   void _pick(Rgb rgb) {
-    // Un noir complet éteindrait la lampe iStrip+ : on garde un minimum.
-    if (rgb == const Rgb(0, 0, 0)) return;
     onChanged(
       light.copyWith(
         on: true,

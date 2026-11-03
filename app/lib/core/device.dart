@@ -34,13 +34,13 @@ class Device {
   final String name;
 
   /// Identifiant stable, unique par protocole et adresse.
-  String get id => '${protocol.name}:$address';
+  String get id => idFor(protocol, address);
 
-  Device copyWith({String? name, String? address}) => Device(
-    protocol: protocol,
-    address: address ?? this.address,
-    name: name ?? this.name,
-  );
+  static String idFor(DeviceProtocol protocol, String address) =>
+      '${protocol.name}:$address';
+
+  Device withName(String name) =>
+      Device(protocol: protocol, address: address, name: name);
 
   Map<String, dynamic> toJson() => {
     'protocol': protocol.name,

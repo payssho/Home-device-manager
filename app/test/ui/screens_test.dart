@@ -2,12 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_device_manager/core/device.dart';
-import 'package:home_device_manager/data/device_repository.dart';
 import 'package:home_device_manager/main.dart';
 import 'package:home_device_manager/state/providers.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import '../fakes.dart';
 
@@ -18,11 +14,7 @@ const lamp = Device(
 );
 
 Future<FakeDriver> pumpApp(WidgetTester tester, List<Device> devices) async {
-  SharedPreferencesAsyncPlatform.instance =
-      InMemorySharedPreferencesAsync.empty();
-  await tester.runAsync(
-    () => DeviceRepository(SharedPreferencesAsync()).save(devices),
-  );
+  await tester.runAsync(() => seedDevices(devices));
   final driver = FakeDriver();
   await tester.pumpWidget(
     ProviderScope(

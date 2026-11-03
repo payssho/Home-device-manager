@@ -42,11 +42,20 @@ void main() {
     expect(protocol.parseState(protocol.stateFrame(sent)), sent);
   });
 
-  test('parseState reconnaît une lampe éteinte', () {
+  test('une lampe éteinte garde ses réglages connus', () {
+    const before = LightState(color: Rgb(255, 0, 0), brightness: 60);
     final parsed = protocol.parseState(
       protocol.stateFrame(const LightState(on: false)),
+      previous: before,
     );
-    expect(parsed?.on, isFalse);
+    expect(parsed, before.copyWith(on: false));
+  });
+
+  test('le noir est envoyé comme une couleur, pas comme « éteint »', () {
+    final parsed = protocol.parseState(
+      protocol.stateFrame(const LightState(color: Rgb(0, 0, 0))),
+    );
+    expect(parsed?.on, isTrue);
   });
 
   test('parseState relit un effet', () {

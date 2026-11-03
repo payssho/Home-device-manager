@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_device_manager/core/light_state.dart';
+import 'package:home_device_manager/drivers/light_driver.dart';
 import 'package:home_device_manager/drivers/wiz/wiz_driver.dart';
 import 'package:home_device_manager/drivers/wiz/wiz_protocol.dart';
 import 'package:home_device_manager/drivers/wiz/wiz_transport.dart';
@@ -167,7 +168,10 @@ void main() {
 
     test('échoue proprement si l\'ampoule ne répond pas', () async {
       bulb.dropNext = 99;
-      await expectLater(driver.readState(), throwsA(isA<WizException>()));
+      await expectLater(
+        driver.readState(),
+        throwsA(isA<LightDriverException>()),
+      );
       expect(bulb.received.length, 3);
     });
 

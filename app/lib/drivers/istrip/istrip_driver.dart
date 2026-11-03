@@ -20,7 +20,9 @@ class IStripDriver implements LightDriver {
   final _states = StreamController<LightState>.broadcast();
   final _subscriptions = <StreamSubscription<dynamic>>[];
   BluetoothCharacteristic? _write;
-  LightState? _lastReported;
+
+  /// Dernier état connu, envoyé ou signalé par la lampe.
+  LightState? _last;
   Future<void>? _connecting;
   bool _disposed = false;
 
@@ -35,7 +37,7 @@ class IStripDriver implements LightDriver {
   @override
   Future<void> connect() {
     if (_disposed) {
-      return Future.error(IStripException('Connexion fermée.'));
+      return Future.error(LightDriverException('Connexion fermée.'));
     }
     if (_ready) return Future.value();
     return _connecting ??= _connect().whenComplete(() => _connecting = null);
@@ -58,7 +60,7 @@ class IStripDriver implements LightDriver {
       _checkAlive();
       final service = services.where((s) => s.uuid == _service).firstOrNull;
       if (service == null) {
-        throw IStripException(
+        throw LightDriverException(
           "Cet appareil n'expose pas le service iStrip+ (ac50).",
         );
       }
@@ -66,7 +68,7 @@ class IStripDriver implements LightDriver {
           .where((c) => c.uuid == _writeChar)
           .firstOrNull;
       if (write == null) {
-        throw IStripException(
+        throw LightDriverException(
           'Caractéristique de commande (ac52) introuvable sur cette lampe.',
         );
       }
@@ -92,13 +94,13 @@ class IStripDriver implements LightDriver {
   }
 
   void _checkAlive() {
-    if (_disposed) throw IStripException('Connexion fermée.');
+    if (_disposed) throw LightDriverException('Connexion fermée.');
   }
 
   void _onNotification(List<int> value) {
-    final state = _protocol.parseState(value);
+    final state = _protocol.parseState(value, previous: _last);
     if (state != null && !_states.isClosed) {
-      _lastReported = state;
+      _last = state;
       _states.add(state);
     }
   }
@@ -106,12 +108,13 @@ class IStripDriver implements LightDriver {
   /// La lampe renvoie son état par notification après chaque commande ; on
   /// garde le dernier reçu.
   @override
-  Future<LightState?> readState() async => _lastReported;
+  Future<LightState?> readState() async => _last;
 
   @override
   Future<void> apply(LightState state) async {
     await connect();
     await _send(_write!, _protocol.stateFrame(state));
+    _last = state;
   }
 
   Future<void> _send(BluetoothCharacteristic c, List<int> frame) =>
@@ -134,13 +137,4 @@ class IStripDriver implements LightDriver {
     await _states.close();
     await _device.disconnect();
   }
-}
-
-class IStripException implements Exception {
-  IStripException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
 }

@@ -70,7 +70,10 @@ class IStripProtocol {
     if (!state.on) {
       return _encrypt(_frame(IStripCommand.rgb, brightness: 0));
     }
-    final c = state.color;
+    // Une couleur noire sans effet serait lue comme « éteint » par la lampe.
+    final c = state.color == const Rgb(0, 0, 0) && state.effect == null
+        ? const Rgb(1, 1, 1)
+        : state.color;
     return _encrypt(
       _frame(
         IStripCommand.rgb,
@@ -86,29 +89,27 @@ class IStripProtocol {
 
   /// Déchiffre une notification et en extrait l'état, ou `null` si la trame
   /// n'est pas un état valide.
-  LightState? parseState(List<int> encrypted) {
+  ///
+  /// Une trame « éteint » ne contient ni couleur ni luminosité : on reprend
+  /// alors celles de [previous] pour les retrouver au rallumage.
+  LightState? parseState(List<int> encrypted, {LightState? previous}) {
     if (encrypted.length != frameLength) return null;
-    final p = decrypt(Uint8List.fromList(encrypted));
+    final p = _decrypter.process(Uint8List.fromList(encrypted));
     for (var i = 0; i < _header.length; i++) {
       if (p[i] != _header[i]) return null;
     }
     final mode = p[6];
     final color = Rgb(p[7], p[8], p[9]);
-    final on = mode != 0 || color != const Rgb(0, 0, 0);
-    LightEffect? effect;
-    for (final e in effects) {
-      if (e.id == mode) effect = e;
+    if (mode == 0 && color == const Rgb(0, 0, 0)) {
+      return (previous ?? const LightState()).copyWith(on: false);
     }
     return LightState(
-      on: on,
-      color: on && mode == 0 ? color : Rgb.white,
+      color: mode == 0 ? color : (previous?.color ?? Rgb.white),
       brightness: p[10].clamp(0, 100),
-      effect: effect,
+      effect: effects.where((e) => e.id == mode).firstOrNull,
       speed: p[11].clamp(0, 100),
     );
   }
-
-  Uint8List decrypt(Uint8List frame) => _decrypter.process(frame);
 
   Uint8List _encrypt(Uint8List plain) => _encrypter.process(plain);
 
@@ -136,15 +137,11 @@ class IStripProtocol {
   }
 }
 
-/// Types de commande iStrip+.
+/// Types de commande iStrip+ utilisés. L'app officielle en a d'autres :
+/// rythme (3), minuterie (4), séquence (5), vitesse (6), luminosité (7).
 enum IStripCommand {
   joinGroup(1),
-  rgb(2),
-  rhythm(3),
-  timer(4),
-  rgbLineSequence(5),
-  speed(6),
-  light(7);
+  rgb(2);
 
   const IStripCommand(this.code);
 

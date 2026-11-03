@@ -20,3 +20,13 @@ abstract class LightDriver {
   /// Ferme la connexion et libère les ressources.
   Future<void> dispose();
 }
+
+/// Erreur d'un appareil, avec un message affichable tel quel.
+class LightDriverException implements Exception {
+  LightDriverException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}

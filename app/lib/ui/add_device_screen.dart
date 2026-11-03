@@ -149,13 +149,8 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
               trailing: StreamBuilder<bool>(
                 stream: FlutterBluePlus.isScanning,
                 initialData: false,
-                builder: (_, snap) => snap.data!
-                    ? const _Spinner()
-                    : IconButton(
-                        tooltip: 'Relancer la recherche',
-                        onPressed: _scanBle,
-                        icon: const Icon(Icons.refresh),
-                      ),
+                builder: (_, snap) =>
+                    _RefreshButton(busy: snap.data!, onPressed: _scanBle),
               ),
             ),
             if (_adapter == BluetoothAdapterState.off)
@@ -194,20 +189,19 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
             _SectionHeader(
               icon: Icons.wifi,
               title: 'Ampoules Wi‑Fi (WiZ)',
-              trailing: _wizSearching
-                  ? const _Spinner()
-                  : IconButton(
-                      tooltip: 'Relancer la recherche',
-                      onPressed: _searchWiz,
-                      icon: const Icon(Icons.refresh),
-                    ),
+              trailing: _RefreshButton(
+                busy: _wizSearching,
+                onPressed: _searchWiz,
+              ),
             ),
             for (final bulb in _wizBulbs)
               _tile(
                 icon: Icons.lightbulb,
                 title: 'Ampoule WiZ',
                 subtitle: '${bulb.ip} · ${bulb.mac}',
-                added: known.contains('${DeviceProtocol.wiz.name}:${bulb.ip}'),
+                added: known.contains(
+                  Device.idFor(DeviceProtocol.wiz, bulb.ip),
+                ),
                 onTap: () => _add(
                   DeviceProtocol.wiz,
                   bulb.ip,
@@ -243,7 +237,7 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
       title: name,
       subtitle: '${r.device.remoteId.str} · ${r.rssi} dBm',
       added: known.contains(
-        '${DeviceProtocol.istrip.name}:${r.device.remoteId.str}',
+        Device.idFor(DeviceProtocol.istrip, r.device.remoteId.str),
       ),
       onTap: () => _add(
         DeviceProtocol.istrip,
@@ -309,15 +303,25 @@ class _Hint extends StatelessWidget {
   );
 }
 
-class _Spinner extends StatelessWidget {
-  const _Spinner();
+/// Bouton de relance, remplacé par un indicateur pendant la recherche.
+class _RefreshButton extends StatelessWidget {
+  const _RefreshButton({required this.busy, required this.onPressed});
+
+  final bool busy;
+  final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.all(14),
-    child: SizedBox.square(
-      dimension: 20,
-      child: CircularProgressIndicator(strokeWidth: 2),
-    ),
-  );
+  Widget build(BuildContext context) => busy
+      ? const Padding(
+          padding: EdgeInsets.all(14),
+          child: SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        )
+      : IconButton(
+          tooltip: 'Relancer la recherche',
+          onPressed: onPressed,
+          icon: const Icon(Icons.refresh),
+        );
 }

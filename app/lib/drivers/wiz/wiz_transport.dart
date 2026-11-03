@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../light_driver.dart';
 import 'wiz_protocol.dart';
 
 /// Une ampoule WiZ trouvée sur le réseau local.
@@ -50,19 +51,21 @@ class WizTransport {
       }
     });
     try {
-      final payload = utf8.encode(jsonEncode(message));
+      final payload = _json.encode(message);
       for (var i = 0; i < attempts; i++) {
         socket.send(payload, target, port);
         try {
           final decoded = await reply.future.timeout(timeout);
           final error = decoded['error'];
-          if (error != null) throw WizException('$ip a refusé : $error');
+          if (error != null) {
+            throw LightDriverException('$ip a refusé : $error');
+          }
           return (decoded['result'] as Map?)?.cast<String, dynamic>() ?? {};
         } on TimeoutException {
           reply = Completer();
         }
       }
-      throw WizException('$ip ne répond pas');
+      throw LightDriverException('$ip ne répond pas');
     } finally {
       socket.close();
     }
@@ -88,7 +91,7 @@ class WizTransport {
         found.add(WizBulbInfo(ip: datagram.address.address, mac: mac));
       }
     });
-    final payload = utf8.encode(jsonEncode(WizProtocol.getPilot()));
+    final payload = _json.encode(WizProtocol.getPilot());
     final target = InternetAddress(broadcastAddress);
     final ticks = Timer.periodic(duration ~/ 3, (_) {
       socket.send(payload, target, port);
@@ -107,21 +110,14 @@ class WizTransport {
     }
   }
 
+  static final _json = json.fuse(utf8);
+
   static Map<String, dynamic>? _decode(List<int> data) {
     try {
-      final json = jsonDecode(utf8.decode(data));
-      return json is Map<String, dynamic> ? json : null;
+      final decoded = _json.decode(data);
+      return decoded is Map<String, dynamic> ? decoded : null;
     } on FormatException {
       return null;
     }
   }
-}
-
-class WizException implements Exception {
-  WizException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
 }
