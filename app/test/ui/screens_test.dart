@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:home_device_manager/core/device.dart';
 import 'package:home_device_manager/main.dart';
 import 'package:home_device_manager/state/providers.dart';
+import 'package:home_device_manager/ui/widgets/dimmer.dart';
 
 import '../fakes.dart';
 
@@ -29,19 +30,56 @@ Future<FakeDriver> pumpApp(WidgetTester tester, List<Device> devices) async {
 void main() {
   testWidgets('accueil vide propose d\'ajouter un appareil', (tester) async {
     await pumpApp(tester, []);
-    expect(find.text('Aucun appareil'), findsOneWidget);
-    expect(find.text('Ajouter un appareil'), findsOneWidget);
+    expect(find.text('Aucune lumière pour l’instant'), findsOneWidget);
+    expect(find.text('Ajouter une lumière'), findsOneWidget);
   });
 
   testWidgets('la carte allume et éteint la lampe', (tester) async {
     final driver = await pumpApp(tester, [lamp]);
     expect(find.text('Lampe salon'), findsOneWidget);
-    expect(find.text('Allumée · 40 %'), findsOneWidget);
+    expect(find.text('Allumée à 40 %'), findsOneWidget);
 
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.bySemanticsLabel('Éteindre Lampe salon'));
     await tester.pumpAndSettle();
     expect(driver.applied.last.on, isFalse);
     expect(find.text('Éteinte'), findsOneWidget);
+    expect(find.text('Tout est éteint'), findsOneWidget);
+  });
+
+  testWidgets('« Tout éteindre » éteint chaque lumière allumée', (
+    tester,
+  ) async {
+    final driver = await pumpApp(tester, [lamp]);
+    await tester.tap(find.text('Tout éteindre'));
+    await tester.pumpAndSettle();
+    expect(driver.applied.last.on, isFalse);
+  });
+
+  testWidgets('le variateur règle la luminosité', (tester) async {
+    final driver = await pumpApp(tester, [lamp]);
+    await tester.tap(find.text('Lampe salon'));
+    await tester.pumpAndSettle();
+    expect(find.text('40 %'), findsOneWidget);
+
+    final dimmer = find.byType(Dimmer);
+    await tester.drag(dimmer, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(driver.applied.last.brightness, 100);
+    expect(find.text('100 %'), findsOneWidget);
+  });
+
+  testWidgets('l\'accueil tient sur un petit écran en police agrandie', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await pumpApp(tester, [lamp]);
+    await tester.tap(find.text('Lampe salon'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('l\'écran lumière applique un effet', (tester) async {

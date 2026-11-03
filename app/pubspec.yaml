@@ -64,15 +64,20 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # Embarquée pour la démo web, qui ne peut pas la télécharger.
+  # Bricolage Grotesque (OFL), figée en instances statiques : texte (opsz 14)
+  # et titres (opsz 48). Embarquée pour fonctionner hors ligne et en démo web.
   fonts:
-    - family: Roboto
+    - family: Bricolage
       fonts:
-        - asset: assets/fonts/Roboto-Regular.ttf
-        - asset: assets/fonts/Roboto-Medium.ttf
+        - asset: assets/fonts/Bricolage-Regular.ttf
+        - asset: assets/fonts/Bricolage-Medium.ttf
           weight: 500
-        - asset: assets/fonts/Roboto-Bold.ttf
+        - asset: assets/fonts/Bricolage-Bold.ttf
           weight: 700
+    - family: BricolageDisplay
+      fonts:
+        - asset: assets/fonts/BricolageDisplay-SemiBold.ttf
+          weight: 600
 
   # To add assets to your application, add an assets section, like this:
   # assets:

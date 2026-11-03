@@ -9,7 +9,8 @@ import '../core/device.dart';
 import '../drivers/istrip/istrip_protocol.dart';
 import '../drivers/wiz/wiz_transport.dart';
 import '../state/providers.dart';
-import 'widgets/device_card.dart';
+import 'theme.dart';
+import 'widgets/device_tile.dart';
 
 /// Recherche les lampes BLE et les ampoules WiZ à proximité.
 class AddDeviceScreen extends ConsumerStatefulWidget {
@@ -96,14 +97,14 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
     String address,
     String name,
   ) async {
-    final chosen = await askName(context, initial: name);
+    final chosen = await askName(context, initial: name, action: 'Ajouter');
     if (chosen == null || !mounted) return;
     await ref
         .read(devicesProvider.notifier)
         .add(Device(protocol: protocol, address: address, name: chosen));
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('$chosen ajouté')));
+        .showSnackBar(SnackBar(content: Text('$chosen ajoutée à la maison')));
     Navigator.of(context).pop();
   }
 
@@ -112,11 +113,18 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
       context,
       initial: '192.168.1.',
       title: "Adresse IP de l'ampoule",
+      action: 'Continuer',
+      keyboard: const TextInputType.numberWithOptions(decimal: true),
     );
     if (ip == null || !mounted) return;
     if (InternetAddress.tryParse(ip) == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Adresse IP invalide')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '« $ip » n’est pas une adresse IP. Exemple : 192.168.1.42',
+          ),
+        ),
+      );
       return;
     }
     await _add(DeviceProtocol.wiz, ip, 'Ampoule WiZ');
@@ -134,71 +142,74 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
         .toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Ajouter un appareil')),
+      appBar: AppBar(),
       body: RefreshIndicator(
         onRefresh: () async {
           _searchWiz();
           await _scanBle();
         },
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 32),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
           children: [
-            _SectionHeader(
-              icon: Icons.bluetooth,
-              title: 'Lampes Bluetooth (iStrip+)',
-              trailing: StreamBuilder<bool>(
-                stream: FlutterBluePlus.isScanning,
-                initialData: false,
-                builder: (_, snap) =>
-                    _RefreshButton(busy: snap.data!, onPressed: _scanBle),
+            const AddHeader(
+              subtitle:
+                  'Les lumières proches apparaissent ici. Tire vers le bas '
+                  'pour relancer la recherche.',
+            ),
+            StreamBuilder<bool>(
+              stream: FlutterBluePlus.isScanning,
+              initialData: false,
+              builder: (_, snap) => AddSection(
+                title: 'Lampes Bluetooth',
+                searching: snap.data!,
+                onRefresh: _scanBle,
               ),
             ),
             if (_adapter == BluetoothAdapterState.off)
-              ListTile(
-                leading: const Icon(Icons.bluetooth_disabled),
-                title: const Text('Le Bluetooth est désactivé'),
+              AddCard(
+                icon: Icons.bluetooth_disabled,
+                title: 'Le Bluetooth est coupé',
+                subtitle: 'Il faut l’activer pour trouver la lampe.',
                 trailing: FilledButton.tonal(
                   onPressed: FlutterBluePlus.turnOn,
                   child: const Text('Activer'),
                 ),
               ),
             if (_bleError != null)
-              ListTile(
-                leading: const Icon(Icons.error_outline),
-                title: const Text('Recherche Bluetooth impossible'),
-                subtitle: Text(_bleError!),
+              AddCard(
+                icon: Icons.error_outline,
+                title: 'La recherche Bluetooth a échoué',
+                subtitle: _bleError!,
               ),
             for (final r in istrip) _bleTile(r, known, recommended: true),
             if (istrip.isEmpty && _adapter == BluetoothAdapterState.on)
-              const _Hint(
-                'Allume la lampe et ferme l\'app iStrip+ : la lampe '
-                "n'accepte qu'une connexion à la fois.",
+              const AddHint(
+                'Allume la lampe et ferme l’app iStrip+ : la lampe '
+                'n’accepte qu’une connexion à la fois.',
               ),
             if (others.isNotEmpty)
               SwitchListTile(
-                title: const Text('Afficher les autres appareils Bluetooth'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                title: const Text('Montrer tous les appareils Bluetooth'),
                 subtitle: const Text(
-                  'Si ta lampe ne s\'annonce pas comme iStrip+.',
+                  'Utile si ta lampe ne s’annonce pas comme iStrip+.',
                 ),
                 value: _showAllBle,
                 onChanged: (v) => setState(() => _showAllBle = v),
               ),
             if (_showAllBle)
               for (final r in others) _bleTile(r, known, recommended: false),
-            const Divider(height: 32),
-            _SectionHeader(
-              icon: Icons.wifi,
-              title: 'Ampoules Wi‑Fi (WiZ)',
-              trailing: _RefreshButton(
-                busy: _wizSearching,
-                onPressed: _searchWiz,
-              ),
+            const SizedBox(height: 24),
+            AddSection(
+              title: 'Ampoules Wi‑Fi',
+              searching: _wizSearching,
+              onRefresh: _searchWiz,
             ),
             for (final bulb in _wizBulbs)
-              _tile(
-                icon: Icons.lightbulb,
+              AddCard(
+                icon: Icons.lightbulb_outline,
                 title: 'Ampoule WiZ',
-                subtitle: '${bulb.ip} · ${bulb.mac}',
+                subtitle: '${bulb.ip}, ${bulb.mac}',
                 added: known.contains(
                   Device.idFor(DeviceProtocol.wiz, bulb.ip),
                 ),
@@ -209,13 +220,14 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
                 ),
               ),
             if (_wizBulbs.isEmpty && !_wizSearching)
-              const _Hint(
+              const AddHint(
                 'Aucune ampoule trouvée. Le téléphone doit être sur le même '
-                'Wi‑Fi que les ampoules, configurées avec l\'app WiZ.',
+                'Wi‑Fi que les ampoules, déjà configurées avec l’app WiZ.',
               ),
-            ListTile(
-              leading: const Icon(Icons.edit_note),
-              title: const Text('Ajouter une ampoule WiZ par adresse IP'),
+            AddCard(
+              icon: Icons.dialpad,
+              title: 'Saisir l’adresse IP d’une ampoule',
+              subtitle: 'Si elle n’apparaît pas dans la recherche.',
               onTap: _addWizByIp,
             ),
           ],
@@ -232,10 +244,10 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
     final name = r.device.platformName.isEmpty
         ? r.device.remoteId.str
         : r.device.platformName;
-    return _tile(
+    return AddCard(
       icon: recommended ? Icons.wb_twilight : Icons.bluetooth,
-      title: name,
-      subtitle: '${r.device.remoteId.str} · ${r.rssi} dBm',
+      title: recommended ? 'Lampe iStrip+' : name,
+      subtitle: '$name, signal ${r.rssi} dBm',
       added: known.contains(
         Device.idFor(DeviceProtocol.istrip, r.device.remoteId.str),
       ),
@@ -246,82 +258,154 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
       ),
     );
   }
-
-  Widget _tile({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required bool added,
-    required VoidCallback onTap,
-  }) => ListTile(
-    leading: Icon(icon),
-    title: Text(title),
-    subtitle: Text(subtitle),
-    trailing: added
-        ? const Chip(label: Text('Ajouté'))
-        : const Icon(Icons.add_circle_outline),
-    onTap: added ? null : onTap,
-  );
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.icon,
+/// Titre de l'écran d'ajout, partagé avec la démo web.
+class AddHeader extends StatelessWidget {
+  const AddHeader({super.key, required this.subtitle});
+
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Ajouter une lumière', style: theme.textTheme.headlineMedium),
+          const SizedBox(height: 8),
+          Text(
+            subtitle,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// En-tête d'une famille d'appareils, avec sa recherche en cours.
+class AddSection extends StatelessWidget {
+  const AddSection({
+    super.key,
     required this.title,
-    required this.trailing,
+    required this.searching,
+    required this.onRefresh,
   });
 
-  final IconData icon;
   final String title;
-  final Widget trailing;
+  final bool searching;
+  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
-    child: Row(
+    padding: const EdgeInsets.only(left: 8, bottom: 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            if (searching)
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Text(
+                  'Recherche…',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else
+              IconButton(
+                tooltip: 'Relancer la recherche',
+                onPressed: onRefresh,
+                icon: const Icon(Icons.refresh),
+              ),
+          ],
         ),
-        trailing,
+        if (searching)
+          const Padding(
+            padding: EdgeInsets.only(top: 12, right: 8),
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
       ],
     ),
   );
 }
 
-class _Hint extends StatelessWidget {
-  const _Hint(this.text);
+/// Un appareil trouvé, ou une action, sur une ligne arrondie.
+class AddCard extends StatelessWidget {
+  const AddCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.trailing,
+    this.added = false,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Widget? trailing;
+  final bool added;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(Radii.row),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          contentPadding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: Text(subtitle),
+          trailing:
+              trailing ??
+              (added
+                  ? Text(
+                      'Déjà ajoutée',
+                      style: Theme.of(context).textTheme.labelMedium
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    )
+                  : onTap == null
+                  ? null
+                  : Icon(Icons.add, color: scheme.primary)),
+          onTap: added ? null : onTap,
+        ),
+      ),
+    );
+  }
+}
+
+class AddHint extends StatelessWidget {
+  const AddHint(this.text, {super.key});
 
   final String text;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-    child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+    padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+    ),
   );
-}
-
-/// Bouton de relance, remplacé par un indicateur pendant la recherche.
-class _RefreshButton extends StatelessWidget {
-  const _RefreshButton({required this.busy, required this.onPressed});
-
-  final bool busy;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => busy
-      ? const Padding(
-          padding: EdgeInsets.all(14),
-          child: SizedBox.square(
-            dimension: 20,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-        )
-      : IconButton(
-          tooltip: 'Relancer la recherche',
-          onPressed: onPressed,
-          icon: const Icon(Icons.refresh),
-        );
 }

@@ -1,22 +1,27 @@
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/device.dart';
 import '../core/light_state.dart';
 import '../state/providers.dart';
-import 'widgets/device_card.dart';
+import 'theme.dart';
+import 'widgets/ambiance.dart';
+import 'widgets/device_tile.dart';
+import 'widgets/dimmer.dart';
 import 'widgets/light_colors.dart';
 
+/// Teintes proposées d'un geste ; la roue reste disponible pour le reste.
 const _presets = [
-  Rgb(255, 147, 41), // bougie
-  Rgb(255, 64, 0), // coucher de soleil
-  Rgb(255, 0, 80),
-  Rgb(160, 0, 255),
-  Rgb(0, 90, 255),
-  Rgb(0, 220, 200),
-  Rgb(40, 255, 40),
-  Rgb.white,
+  ('Bougie', Rgb(255, 147, 41)),
+  ('Coucher de soleil', Rgb(255, 64, 0)),
+  ('Framboise', Rgb(255, 0, 80)),
+  ('Violet', Rgb(160, 0, 255)),
+  ('Bleu nuit', Rgb(0, 90, 255)),
+  ('Lagon', Rgb(0, 220, 200)),
+  ('Vert', Rgb(40, 255, 40)),
+  ('Blanc', Rgb.white),
 ];
 
 class LightScreen extends ConsumerStatefulWidget {
@@ -29,14 +34,8 @@ class LightScreen extends ConsumerStatefulWidget {
 }
 
 class _LightScreenState extends ConsumerState<LightScreen> {
-  bool _showEffects = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final effect = ref.read(lightProvider(widget.device.id)).light.effect;
-    _showEffects = effect != null;
-  }
+  late bool _showEffects =
+      ref.read(lightProvider(widget.device.id)).light.effect != null;
 
   @override
   Widget build(BuildContext context) {
@@ -47,144 +46,112 @@ class _LightScreenState extends ConsumerState<LightScreen> {
     final controller = ref.read(provider.notifier);
     final light = view.light;
     final theme = Theme.of(context);
+    final reachable = view.status == LinkStatus.connected;
+    final glow = glowOf(light, reachable: reachable);
+    final dimmerHeight = (MediaQuery.sizeOf(context).height * 0.42).clamp(
+      200.0,
+      400.0,
+    );
     void update(LightState next) => controller.update(next);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(device.name),
-        actions: [
-          if (view.status == LinkStatus.error)
-            IconButton(
-              tooltip: 'Reconnecter',
-              onPressed: controller.connect,
-              icon: const Icon(Icons.refresh),
-            ),
-          IconButton(
-            tooltip: 'Options',
-            onPressed: () => showDeviceMenu(context, ref, device),
-            icon: const Icon(Icons.more_vert),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          if (view.status == LinkStatus.error)
-            Card(
-              color: theme.colorScheme.errorContainer,
-              child: ListTile(
-                leading: const Icon(Icons.portable_wifi_off),
-                title: const Text('Appareil injoignable'),
-                subtitle: Text(view.error ?? ''),
-                trailing: TextButton(
-                  onPressed: controller.connect,
-                  child: const Text('Réessayer'),
+      body: Ambiance(
+        glows: [glow],
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  children: [
+                    const BackButton(),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: 'Options',
+                      onPressed: () => showDeviceMenu(context, ref, device),
+                      icon: const Icon(Icons.more_horiz),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          _PowerOrb(
-            light: light,
-            busy: view.status == LinkStatus.connecting,
-            onToggle: () => update(light.copyWith(on: !light.on)),
-          ),
-          const SizedBox(height: 24),
-          _Labeled(
-            label: 'Luminosité',
-            value: '${light.brightness} %',
-            child: Slider(
-              value: light.brightness.clamp(1, 100).toDouble(),
-              min: 1,
-              max: 100,
-              onChanged: (v) =>
-                  update(light.copyWith(on: true, brightness: v.round())),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Center(
-            child: SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(
-                  value: false,
-                  icon: Icon(Icons.palette_outlined),
-                  label: Text('Couleur'),
+              Expanded(
+                child: CustomScrollView(
+                  slivers: [
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              device.name,
+                              style: theme.textTheme.headlineMedium,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              statusLabel(view),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: view.status == LinkStatus.error
+                                    ? theme.colorScheme.error
+                                    : theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            if (view.status == LinkStatus.error) ...[
+                              const SizedBox(height: 16),
+                              _Unreachable(
+                                device: device,
+                                detail: view.error,
+                                onRetry: controller.connect,
+                              ),
+                            ],
+                            const Spacer(),
+                            const SizedBox(height: 24),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Dimmer(
+                                  value: light.brightness.clamp(1, 100),
+                                  color: glow.color,
+                                  lit: glow.strength > 0,
+                                  height: dimmerHeight,
+                                  onChanged: (v) => update(
+                                    light.copyWith(on: true, brightness: v),
+                                  ),
+                                ),
+                                const SizedBox(width: 32),
+                                _PowerColumn(
+                                  light: light,
+                                  glow: glow,
+                                  busy: view.status == LinkStatus.connecting,
+                                  onToggle: () {
+                                    HapticFeedback.selectionClick();
+                                    update(light.copyWith(on: !light.on));
+                                  },
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                ButtonSegment(
-                  value: true,
-                  icon: Icon(Icons.auto_awesome),
-                  label: Text('Effets'),
-                ),
-              ],
-              selected: {_showEffects},
-              onSelectionChanged: (s) => setState(() => _showEffects = s.first),
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (_showEffects)
-            _Effects(
-              effects: controller.effects,
-              light: light,
-              onChanged: update,
-            )
-          else
-            _ColorChooser(light: light, onChanged: update),
-        ],
-      ),
-    );
-  }
-}
-
-class _PowerOrb extends StatelessWidget {
-  const _PowerOrb({
-    required this.light,
-    required this.busy,
-    required this.onToggle,
-  });
-
-  final LightState light;
-  final bool busy;
-  final VoidCallback onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final glow = displayColor(light);
-    final intensity = light.on ? 0.25 + 0.75 * light.brightness / 100 : 0.0;
-    return Center(
-      child: Semantics(
-        button: true,
-        label: light.on ? 'Éteindre' : 'Allumer',
-        child: GestureDetector(
-          onTap: onToggle,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 250),
-            width: 180,
-            height: 180,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: light.on ? glow : scheme.surfaceContainerHighest,
-              boxShadow: [
-                if (light.on)
-                  BoxShadow(
-                    color: glow.withValues(alpha: 0.7 * intensity),
-                    blurRadius: 60 * intensity + 10,
-                    spreadRadius: 12 * intensity,
-                  ),
-              ],
-            ),
-            child: busy
-                ? const Padding(
-                    padding: EdgeInsets.all(72),
-                    child: CircularProgressIndicator(),
-                  )
-                : Icon(
-                    Icons.power_settings_new,
-                    size: 64,
-                    color: light.on
-                        ? (glow.computeLuminance() > 0.5
-                              ? Colors.black87
-                              : Colors.white)
-                        : scheme.onSurfaceVariant,
-                  ),
+              ),
+              _ControlPanel(
+                showEffects: _showEffects,
+                onMode: (effects) => setState(() => _showEffects = effects),
+                child: _showEffects
+                    ? _Effects(
+                        effects: controller.effects,
+                        light: light,
+                        onChanged: update,
+                      )
+                    : _Colors(light: light, onChanged: update),
+              ),
+            ],
           ),
         ),
       ),
@@ -192,62 +159,323 @@ class _PowerOrb extends StatelessWidget {
   }
 }
 
-class _ColorChooser extends StatelessWidget {
-  const _ColorChooser({required this.light, required this.onChanged});
+/// La valeur lue en grand, et l'interrupteur juste dessous, sous le pouce.
+class _PowerColumn extends StatelessWidget {
+  const _PowerColumn({
+    required this.light,
+    required this.glow,
+    required this.busy,
+    required this.onToggle,
+  });
+
+  final LightState light;
+  final Glow glow;
+  final bool busy;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          light.on ? '${light.brightness} %' : 'Éteinte',
+          style: text.displayMedium,
+        ),
+        Text('Luminosité', style: text.bodySmall?.copyWith(color: muted)),
+        const SizedBox(height: 32),
+        BulbButton(
+          icon: Icons.power_settings_new,
+          color: glow.color,
+          strength: glow.strength,
+          busy: busy,
+          size: 72,
+          label: light.on ? 'Éteindre' : 'Allumer',
+          onPressed: onToggle,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          light.on ? 'Éteindre' : 'Allumer',
+          style: text.labelMedium?.copyWith(color: muted),
+        ),
+      ],
+    );
+  }
+}
+
+class _Unreachable extends StatelessWidget {
+  const _Unreachable({
+    required this.device,
+    required this.detail,
+    required this.onRetry,
+  });
+
+  final Device device;
+  final String? detail;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hint = switch (device.protocol) {
+      DeviceProtocol.istrip =>
+        "Vérifie que la lampe est branchée, à portée, et que l'app iStrip+ "
+            "est fermée : la lampe n'accepte qu'une connexion à la fois.",
+      DeviceProtocol.wiz =>
+        "Vérifie que l'ampoule est alimentée et que le téléphone est sur le "
+            'même Wi‑Fi.',
+    };
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(Radii.row),
+        border: Border.all(color: theme.colorScheme.error),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Text(hint, style: theme.textTheme.bodyMedium),
+          ),
+          if (detail != null && detail!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, right: 8),
+              child: Text(
+                detail!,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: onRetry,
+              child: const Text('Reconnecter'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Le panneau du bas : choix couleur ou effet, dans la zone du pouce.
+class _ControlPanel extends StatelessWidget {
+  const _ControlPanel({
+    required this.showEffects,
+    required this.onMode,
+    required this.child,
+  });
+
+  final bool showEffects;
+  final ValueChanged<bool> onMode;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(Radii.panel),
+      ),
+    ),
+    padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+    child: SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: false,
+                icon: Icon(Icons.palette_outlined),
+                label: Text('Couleur'),
+              ),
+              ButtonSegment(
+                value: true,
+                icon: Icon(Icons.waves),
+                label: Text('Effets'),
+              ),
+            ],
+            selected: {showEffects},
+            onSelectionChanged: (s) => onMode(s.first),
+          ),
+          const SizedBox(height: 16),
+          AnimatedSize(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: child,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _Colors extends StatelessWidget {
+  const _Colors({required this.light, required this.onChanged});
 
   final LightState light;
   final ValueChanged<LightState> onChanged;
 
-  void _pick(Rgb rgb) {
-    onChanged(
-      light.copyWith(
-        on: true,
-        color: rgb,
-        effect: () => null,
-        whiteTemperature: () => null,
+  void _pick(Rgb rgb) => onChanged(
+    light.copyWith(
+      on: true,
+      color: rgb,
+      effect: () => null,
+      whiteTemperature: () => null,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final current = light.effect == null && light.whiteTemperature == null
+        ? light.color
+        : null;
+    return SizedBox(
+      height: 56,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          _Swatch(
+            label: 'Choisir sur la roue',
+            selected: current != null && !_presets.any((p) => p.$2 == current),
+            color: current?.toColor(),
+            onTap: () => _openWheel(context),
+          ),
+          for (final (name, rgb) in _presets)
+            _Swatch(
+              label: name,
+              color: rgb.toColor(),
+              selected: current == rgb,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                _pick(rgb);
+              },
+            ),
+        ],
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      ColorPicker(
-        color: light.color.toColor(),
-        onColorChanged: (c) => _pick(c.toRgb()),
-        pickersEnabled: const {
-          ColorPickerType.wheel: true,
-          ColorPickerType.primary: false,
-          ColorPickerType.accent: false,
-        },
-        enableShadesSelection: false,
-        wheelDiameter: 260,
-        wheelWidth: 22,
-        wheelHasBorder: false,
-        padding: EdgeInsets.zero,
-      ),
-      const SizedBox(height: 16),
-      Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        alignment: WrapAlignment.center,
-        children: [
-          for (final preset in _presets)
-            InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () => _pick(preset),
-              child: CircleAvatar(
-                radius: 18,
-                backgroundColor: preset.toColor(),
-                child: light.effect == null && light.color == preset
-                    ? const Icon(Icons.check, color: Colors.black54)
-                    : null,
+  Future<void> _openWheel(BuildContext context) => showModalBottomSheet<void>(
+    context: context,
+    builder: (sheet) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Choisir une couleur',
+              style: Theme.of(sheet).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 16),
+            Center(
+              child: ColorPicker(
+                color: light.color.toColor(),
+                onColorChanged: (c) => _pick(c.toRgb()),
+                pickersEnabled: const {
+                  ColorPickerType.wheel: true,
+                  ColorPickerType.primary: false,
+                  ColorPickerType.accent: false,
+                },
+                enableShadesSelection: false,
+                wheelDiameter: 260,
+                wheelWidth: 24,
+                wheelHasBorder: false,
+                padding: EdgeInsets.zero,
               ),
             ),
-        ],
+          ],
+        ),
       ),
-    ],
+    ),
   );
+}
+
+/// Pastille de couleur ; la première ouvre la roue.
+class _Swatch extends StatelessWidget {
+  const _Swatch({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.color,
+  });
+
+  final String label;
+  final Color? color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final wheel = label == 'Choisir sur la roue';
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Tooltip(
+        message: label,
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: label,
+          child: InkResponse(
+            onTap: onTap,
+            radius: 28,
+            child: Container(
+              width: 56,
+              height: 56,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? scheme.onSurface : Colors.transparent,
+                  width: 2,
+                ),
+              ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: wheel ? null : color,
+                  gradient: wheel
+                      ? const SweepGradient(
+                          colors: [
+                            Color(0xFFFF0000),
+                            Color(0xFFFFFF00),
+                            Color(0xFF00FF00),
+                            Color(0xFF00FFFF),
+                            Color(0xFF0000FF),
+                            Color(0xFFFF00FF),
+                            Color(0xFFFF0000),
+                          ],
+                        )
+                      : null,
+                  border: color == null || wheel
+                      ? null
+                      : Border.all(color: scheme.outline),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Effects extends StatelessWidget {
@@ -262,66 +490,53 @@ class _Effects extends StatelessWidget {
   final ValueChanged<LightState> onChanged;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final effect in effects)
-            ChoiceChip(
-              label: Text(effect.name),
-              selected: light.effect == effect,
-              onSelected: (_) =>
-                  onChanged(light.copyWith(on: true, effect: () => effect)),
-            ),
-        ],
-      ),
-      if (light.effect != null) ...[
-        const SizedBox(height: 16),
-        _Labeled(
-          label: 'Vitesse',
-          value: '${light.speed} %',
-          child: Slider(
-            value: light.speed.toDouble(),
-            max: 100,
-            onChanged: (v) => onChanged(light.copyWith(speed: v.round())),
-          ),
-        ),
-      ],
-    ],
-  );
-}
-
-class _Labeled extends StatelessWidget {
-  const _Labeled({
-    required this.label,
-    required this.value,
-    required this.child,
-  });
-
-  final String label;
-  final String value;
-  final Widget child;
-
-  @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            children: [
-              Text(label, style: text.titleSmall),
-              const Spacer(),
-              Text(value, style: text.bodyMedium),
-            ],
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 156),
+          child: SingleChildScrollView(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final effect in effects)
+                  ChoiceChip(
+                    label: Text(effect.name),
+                    selected: light.effect == effect,
+                    showCheckmark: false,
+                    onSelected: (_) {
+                      HapticFeedback.selectionClick();
+                      onChanged(light.copyWith(on: true, effect: () => effect));
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
-        child,
+        if (light.effect != null) ...[
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Text('Vitesse', style: text.titleSmall),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Slider(
+                    value: light.speed.toDouble(),
+                    max: 100,
+                    label: '${light.speed} %',
+                    onChanged: (v) =>
+                        onChanged(light.copyWith(speed: v.round())),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
       ],
     );
   }

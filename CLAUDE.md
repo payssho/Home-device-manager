@@ -17,6 +17,12 @@ Projet personnel de Marius : app Android (Galaxy S25) pour piloter ses appareils
 - iStrip+ : écrire sur `ac52` uniquement (`ae01` est le service OTA, qui ignore les commandes). Envoyer `joinGroup` une fois par connexion avant toute commande.
 - WiZ : luminosité minimale 10 %, vitesse des scènes 10–200.
 
+## Interface
+
+- Identité « veilleuse » : l'écran s'éclaire de la couleur réelle des lumières (halo `Ambiance`), seul accent fort ; l'ambre sert aux actions. Tokens et échelle typo dans `lib/ui/theme.dart`, jamais de couleur en dur dans un écran.
+- Police Bricolage Grotesque (OFL) embarquée en instances statiques : `Bricolage` (texte) et `BricolageDisplay` (titres).
+- Actions fréquentes en bas de l'écran (pouce), feuilles du bas plutôt que dialogues. Skills à utiliser : `interface-mobile-soignee`, `frontend-design`, plugin `dart-flutter`.
+
 ## Suite prévue
 
 Hub Rust sur la box télé (gRPC + mDNS) qui reprendra les drivers ; l'app parlera alors au hub, avec le BLE direct en secours. L'OS télé vit dans un autre dépôt.

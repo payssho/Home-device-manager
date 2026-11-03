@@ -12,7 +12,8 @@ import '../drivers/wiz/wiz_protocol.dart';
 import '../main.dart';
 import '../state/providers.dart';
 import '../ui/home_screen.dart';
-import '../ui/widgets/device_card.dart';
+import '../ui/add_device_screen.dart';
+import '../ui/widgets/device_tile.dart';
 
 /// Démo web : la vraie interface, avec des appareils simulés en mémoire.
 ///
@@ -109,41 +110,49 @@ class _DemoAddScreen extends ConsumerWidget {
         d.id,
     };
     return Scaffold(
-      appBar: AppBar(title: const Text('Ajouter un appareil')),
+      appBar: AppBar(),
       body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
         children: [
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'Démo : ces appareils sont simulés. Sur le téléphone, cet écran '
-              'recherche les vraies lampes en Bluetooth et les ampoules WiZ '
-              'sur le Wi‑Fi.',
-            ),
+          const AddHeader(
+            subtitle:
+                'Démo : ces lumières sont simulées. Sur le téléphone, cet '
+                'écran trouve les vraies lampes en Bluetooth et les ampoules '
+                'WiZ sur le Wi‑Fi.',
+          ),
+          AddSection(
+            title: 'Trouvées à proximité',
+            searching: false,
+            onRefresh: () {},
           ),
           for (final (protocol, address, name) in _candidates)
-            ListTile(
-              leading: Icon(deviceIcon(protocol)),
-              title: Text(name),
-              subtitle: Text('${protocol.label} · $address'),
-              trailing: known.contains(Device.idFor(protocol, address))
-                  ? const Chip(label: Text('Ajouté'))
-                  : const Icon(Icons.add_circle_outline),
-              onTap: known.contains(Device.idFor(protocol, address))
-                  ? null
-                  : () async {
-                      final chosen = await askName(context, initial: name);
-                      if (chosen == null) return;
-                      await ref
-                          .read(devicesProvider.notifier)
-                          .add(
-                            Device(
-                              protocol: protocol,
-                              address: address,
-                              name: chosen,
-                            ),
-                          );
-                      if (context.mounted) Navigator.of(context).pop();
-                    },
+            AddCard(
+              icon: deviceIcon(protocol),
+              title: name,
+              subtitle: '${protocol.label}, $address',
+              added: known.contains(Device.idFor(protocol, address)),
+              onTap: () async {
+                final chosen = await askName(
+                  context,
+                  initial: name,
+                  action: 'Ajouter',
+                );
+                if (chosen == null) return;
+                await ref
+                    .read(devicesProvider.notifier)
+                    .add(
+                      Device(
+                        protocol: protocol,
+                        address: address,
+                        name: chosen,
+                      ),
+                    );
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('$chosen ajoutée à la maison')),
+                );
+                Navigator.of(context).pop();
+              },
             ),
         ],
       ),
