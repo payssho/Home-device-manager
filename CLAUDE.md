@@ -1,0 +1,21 @@
+# CLAUDE.md
+
+Projet personnel de Marius : app Android (Galaxy S25) pour piloter ses appareils (lampe iStrip+, ampoules WiZ, plus tard récepteur audio et box télé maison). Répondre et écrire l'interface en français.
+
+## Commandes (depuis `app/`)
+
+- `flutter test` : tous les tests. Les protocoles sont vérifiés contre des vecteurs de l'implémentation Python de référence ; le driver WiZ est testé contre une fausse ampoule UDP en local.
+- `flutter analyze` et `dart format lib test` : doivent passer (la CI échoue sinon).
+- Le SDK Android n'est pas téléchargeable dans l'environnement cloud (dl.google.com bloqué) : l'APK se construit dans GitHub Actions (`.github/workflows/app.yml`).
+
+## Architecture
+
+- `LightDriver` (`lib/drivers/light_driver.dart`) : contrat commun. Les drivers appliquent toujours un `LightState` complet, jamais des deltas.
+- Protocoles purs dans `*_protocol.dart`, transport à part (BLE via flutter_blue_plus, UDP via `WizTransport`).
+- `lightProvider(deviceId)` garde la connexion ouverte tant que l'appareil est enregistré ; `DevicesNotifier.remove` l'invalide.
+- iStrip+ : écrire sur `ac52` uniquement (`ae01` est le service OTA, qui ignore les commandes). Envoyer `joinGroup` une fois par connexion avant toute commande.
+- WiZ : luminosité minimale 10 %, vitesse des scènes 10–200.
+
+## Suite prévue
+
+Hub Rust sur la box télé (gRPC + mDNS) qui reprendra les drivers ; l'app parlera alors au hub, avec le BLE direct en secours. L'OS télé vit dans un autre dépôt.
