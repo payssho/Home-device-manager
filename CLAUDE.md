@@ -12,7 +12,8 @@ Projet personnel de Marius : app Android (Galaxy S25) pour piloter ses appareils
 
 - `LightDriver` (`lib/drivers/light_driver.dart`) : contrat commun. Les drivers appliquent toujours un `LightState` complet, jamais des deltas.
 - Protocoles purs dans `*_protocol.dart`, transport à part (BLE via flutter_blue_plus, UDP via `WizTransport`).
-- `lightProvider(deviceId)` garde la connexion ouverte tant que l'appareil est enregistré ; `DevicesNotifier.remove` l'invalide.
+- `lightProvider(deviceId)` (autoDispose) garde la connexion ouverte tant qu'un écran l'affiche ; il se reconstruit quand l'appareil est ajouté ou supprimé (`deviceProvider`), pas quand il est renommé.
+- Les particularités d'un protocole restent dans son driver (ex. iStrip+ : trame « éteint » sans couleur, noir interdit), jamais dans le contrôleur ou l'UI.
 - iStrip+ : écrire sur `ac52` uniquement (`ae01` est le service OTA, qui ignore les commandes). Envoyer `joinGroup` une fois par connexion avant toute commande.
 - WiZ : luminosité minimale 10 %, vitesse des scènes 10–200.
 
