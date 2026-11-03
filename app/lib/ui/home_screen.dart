@@ -42,9 +42,17 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-void openAddDevice(BuildContext context) =>
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const AddDeviceScreen()));
+/// Écran d'ajout. Remplacé dans la démo web, qui n'a ni Bluetooth ni UDP.
+final addDeviceScreenProvider = Provider<WidgetBuilder>(
+  (ref) =>
+      (_) => const AddDeviceScreen(),
+);
+
+void openAddDevice(BuildContext context) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: ProviderScope.containerOf(context).read(addDeviceScreenProvider),
+  ),
+);
 
 class _DeviceGrid extends StatelessWidget {
   const _DeviceGrid({required this.devices});

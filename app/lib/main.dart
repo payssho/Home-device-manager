@@ -14,11 +14,16 @@ class HomeDeviceManagerApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Ma maison',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(colorSchemeSeed: _seed, useMaterial3: true),
+    theme: ThemeData(
+      colorSchemeSeed: _seed,
+      useMaterial3: true,
+      fontFamily: 'Roboto',
+    ),
     darkTheme: ThemeData(
       colorSchemeSeed: _seed,
       brightness: Brightness.dark,
       useMaterial3: true,
+      fontFamily: 'Roboto',
     ),
     home: const HomeScreen(),
   );

@@ -20,6 +20,15 @@ Application Android (Flutter) pour piloter les appareils de la maison depuis le 
 
 Chaque push lance le workflow **App mobile**, qui analyse, teste et construit l'APK. Il se télécharge dans l'onglet *Actions* de GitHub, sous l'artefact `ma-maison-apk`. Sur le téléphone, autorise l'installation d'applications de sources inconnues pour l'installer.
 
+## Démo web
+
+`lib/demo/main_demo.dart` lance la vraie interface avec des lumières simulées, pour tester sans téléphone :
+
+```bash
+cd app
+flutter run -d chrome -t lib/demo/main_demo.dart
+```
+
 ## Développer
 
 ```bash
