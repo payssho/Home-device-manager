@@ -84,7 +84,7 @@ class WizTransport {
       if (datagram == null) return;
       final result = (_decode(datagram.data)?['result'] as Map?);
       final mac = result?['mac'] as String?;
-      if (mac != null && seen.add(mac)) {
+      if (mac != null && !found.isClosed && seen.add(mac)) {
         found.add(WizBulbInfo(ip: datagram.address.address, mac: mac));
       }
     });

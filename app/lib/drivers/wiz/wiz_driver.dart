@@ -18,11 +18,9 @@ class WizDriver implements LightDriver {
   @override
   Stream<LightState> get reportedStates => const Stream.empty();
 
-  /// UDP n'a pas de connexion : on vérifie juste que l'ampoule répond.
+  /// UDP n'a pas de connexion : [readState] sert de test de joignabilité.
   @override
-  Future<void> connect() async {
-    await readState();
-  }
+  Future<void> connect() async {}
 
   @override
   Future<LightState?> readState() async => WizProtocol.parsePilot(

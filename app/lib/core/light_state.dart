@@ -49,6 +49,7 @@ class LightState {
     this.brightness = 100,
     this.effect,
     this.speed = 50,
+    this.whiteTemperature,
   }) : assert(brightness >= 0 && brightness <= 100),
        assert(speed >= 0 && speed <= 100);
 
@@ -64,18 +65,26 @@ class LightState {
   /// Vitesse de l'effet de 0 à 100.
   final int speed;
 
+  /// Blanc réglé en température (Kelvin) au lieu d'une couleur RGB, pour les
+  /// ampoules qui le gèrent (WiZ). `null` = la couleur [color] s'applique.
+  final int? whiteTemperature;
+
   LightState copyWith({
     bool? on,
     Rgb? color,
     int? brightness,
     LightEffect? Function()? effect,
     int? speed,
+    int? Function()? whiteTemperature,
   }) => LightState(
     on: on ?? this.on,
     color: color ?? this.color,
     brightness: brightness ?? this.brightness,
     effect: effect != null ? effect() : this.effect,
     speed: speed ?? this.speed,
+    whiteTemperature: whiteTemperature != null
+        ? whiteTemperature()
+        : this.whiteTemperature,
   );
 
   @override
@@ -85,13 +94,16 @@ class LightState {
       other.color == color &&
       other.brightness == brightness &&
       other.effect == effect &&
-      other.speed == speed;
+      other.speed == speed &&
+      other.whiteTemperature == whiteTemperature;
 
   @override
-  int get hashCode => Object.hash(on, color, brightness, effect, speed);
+  int get hashCode =>
+      Object.hash(on, color, brightness, effect, speed, whiteTemperature);
 
   @override
   String toString() =>
       'LightState(on: $on, color: $color, brightness: $brightness, '
-      'effect: ${effect?.name}, speed: $speed)';
+      'effect: ${effect?.name}, speed: $speed, '
+      'whiteTemperature: $whiteTemperature)';
 }

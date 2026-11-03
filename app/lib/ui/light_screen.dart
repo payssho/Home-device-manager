@@ -41,6 +41,14 @@ class _LightScreenState extends ConsumerState<LightScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = lightProvider(widget.device.id);
+    // L'appareil à jour (après un renommage depuis cet écran).
+    final device =
+        ref
+            .watch(devicesProvider)
+            .value
+            ?.where((d) => d.id == widget.device.id)
+            .firstOrNull ??
+        widget.device;
     final view = ref.watch(provider);
     final controller = ref.read(provider.notifier);
     final light = view.light;
@@ -49,7 +57,7 @@ class _LightScreenState extends ConsumerState<LightScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.device.name),
+        title: Text(device.name),
         actions: [
           if (view.status == LinkStatus.error)
             IconButton(
@@ -59,7 +67,7 @@ class _LightScreenState extends ConsumerState<LightScreen> {
             ),
           IconButton(
             tooltip: 'Options',
-            onPressed: () => showDeviceMenu(context, ref, widget.device),
+            onPressed: () => showDeviceMenu(context, ref, device),
             icon: const Icon(Icons.more_vert),
           ),
         ],
@@ -90,7 +98,7 @@ class _LightScreenState extends ConsumerState<LightScreen> {
             label: 'Luminosité',
             value: '${light.brightness} %',
             child: Slider(
-              value: light.brightness.toDouble(),
+              value: light.brightness.clamp(1, 100).toDouble(),
               min: 1,
               max: 100,
               onChanged: (v) =>
@@ -199,7 +207,14 @@ class _ColorChooser extends StatelessWidget {
   void _pick(Rgb rgb) {
     // Un noir complet éteindrait la lampe iStrip+ : on garde un minimum.
     if (rgb == const Rgb(0, 0, 0)) return;
-    onChanged(light.copyWith(on: true, color: rgb, effect: () => null));
+    onChanged(
+      light.copyWith(
+        on: true,
+        color: rgb,
+        effect: () => null,
+        whiteTemperature: () => null,
+      ),
+    );
   }
 
   @override

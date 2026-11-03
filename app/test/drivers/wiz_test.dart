@@ -107,6 +107,26 @@ void main() {
     });
   });
 
+  group('WizProtocol conserve le mode de l\'ampoule', () {
+    test('blanc en température', () {
+      final s = WizProtocol.parsePilot({
+        'state': true,
+        'sceneId': 0,
+        'temp': 2700,
+        'dimming': 50,
+      });
+      expect(s.whiteTemperature, 2700);
+      final msg = WizProtocol.setPilot(s.copyWith(brightness: 80));
+      expect(msg['params'], {'state': true, 'dimming': 80, 'temp': 2700});
+    });
+
+    test('scène inconnue', () {
+      final s = WizProtocol.parsePilot({'state': true, 'sceneId': 1000});
+      expect(s.effect?.id, 1000);
+      expect(WizProtocol.setPilot(s)['params']['sceneId'], 1000);
+    });
+  });
+
   group('WizDriver sur UDP', () {
     late FakeBulb bulb;
     late WizDriver driver;

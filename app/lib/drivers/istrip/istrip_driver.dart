@@ -22,6 +22,7 @@ class IStripDriver implements LightDriver {
   BluetoothCharacteristic? _write;
   LightState? _lastReported;
   Future<void>? _connecting;
+  bool _disposed = false;
 
   @override
   List<LightEffect> get effects => IStripProtocol.effects;
@@ -33,6 +34,9 @@ class IStripDriver implements LightDriver {
 
   @override
   Future<void> connect() {
+    if (_disposed) {
+      return Future.error(IStripException('Connexion fermée.'));
+    }
     if (_ready) return Future.value();
     return _connecting ??= _connect().whenComplete(() => _connecting = null);
   }
@@ -40,47 +44,60 @@ class IStripDriver implements LightDriver {
   Future<void> _connect() async {
     await _clearSubscriptions();
     _write = null;
-    // `nonprofit` = usage personnel, selon la licence de flutter_blue_plus.
-    await _device.connect(license: License.nonprofit, mtu: null);
-    _subscriptions.add(
-      _device.connectionState.listen((s) {
-        if (s == BluetoothConnectionState.disconnected) _write = null;
-      }),
-    );
-
-    final services = await _device.discoverServices();
-    final service = services.where((s) => s.uuid == _service).firstOrNull;
-    if (service == null) {
-      await _device.disconnect();
-      throw IStripException(
-        "Cet appareil n'expose pas le service iStrip+ (ac50).",
+    try {
+      // `nonprofit` = usage personnel, selon la licence de flutter_blue_plus.
+      await _device.connect(license: License.nonprofit, mtu: null);
+      _checkAlive();
+      _subscriptions.add(
+        _device.connectionState.listen((s) {
+          if (s == BluetoothConnectionState.disconnected) _write = null;
+        }),
       );
-    }
 
-    // Comme l'app officielle : notifications découvertes par propriété.
-    for (final c in service.characteristics) {
-      if (c.properties.notify || c.properties.indicate) {
-        _subscriptions.add(c.onValueReceived.listen(_onNotification));
-        await c.setNotifyValue(true);
+      final services = await _device.discoverServices();
+      _checkAlive();
+      final service = services.where((s) => s.uuid == _service).firstOrNull;
+      if (service == null) {
+        throw IStripException(
+          "Cet appareil n'expose pas le service iStrip+ (ac50).",
+        );
       }
-    }
+      final write = service.characteristics
+          .where((c) => c.uuid == _writeChar)
+          .firstOrNull;
+      if (write == null) {
+        throw IStripException(
+          'Caractéristique de commande (ac52) introuvable sur cette lampe.',
+        );
+      }
 
-    final write = service.characteristics
-        .where((c) => c.uuid == _writeChar)
-        .firstOrNull;
-    if (write == null) {
+      // Comme l'app officielle : notifications découvertes par propriété.
+      for (final c in service.characteristics) {
+        if (c.properties.notify || c.properties.indicate) {
+          _subscriptions.add(c.onValueReceived.listen(_onNotification));
+          await c.setNotifyValue(true);
+          _checkAlive();
+        }
+      }
+
+      await _send(write, _protocol.joinGroup());
+      _checkAlive();
+      _write = write;
+    } catch (_) {
+      // La lampe n'accepte qu'une connexion : ne jamais la laisser occupée.
+      await _clearSubscriptions();
       await _device.disconnect();
-      throw IStripException(
-        'Caractéristique de commande (ac52) introuvable sur cette lampe.',
-      );
+      rethrow;
     }
-    await _send(write, _protocol.joinGroup());
-    _write = write;
+  }
+
+  void _checkAlive() {
+    if (_disposed) throw IStripException('Connexion fermée.');
   }
 
   void _onNotification(List<int> value) {
     final state = _protocol.parseState(value);
-    if (state != null) {
+    if (state != null && !_states.isClosed) {
       _lastReported = state;
       _states.add(state);
     }
@@ -109,6 +126,10 @@ class IStripDriver implements LightDriver {
 
   @override
   Future<void> dispose() async {
+    _disposed = true;
+    // Laisse une connexion en cours se terminer (elle échoue sur
+    // _checkAlive et se nettoie) avant de fermer.
+    await _connecting?.catchError((_) {});
     await _clearSubscriptions();
     await _states.close();
     await _device.disconnect();

@@ -68,6 +68,8 @@ abstract final class WizProtocol {
       params['sceneId'] = effect.id;
       params['speed'] =
           minSpeed + (state.speed * (maxSpeed - minSpeed) / 100).round();
+    } else if (state.whiteTemperature case final temp?) {
+      params['temp'] = temp;
     } else {
       params['r'] = state.color.r;
       params['g'] = state.color.g;
@@ -79,10 +81,12 @@ abstract final class WizProtocol {
   /// Convertit le `result` d'une réponse `getPilot` en état.
   static LightState parsePilot(Map<String, dynamic> result) {
     final sceneId = result['sceneId'] as int? ?? 0;
-    LightEffect? effect;
-    for (final s in scenes) {
-      if (s.id == sceneId) effect = s;
-    }
+    // Une scène absente de la liste est gardée telle quelle, pour ne pas
+    // sortir l'ampoule de son mode au prochain envoi.
+    final effect = sceneId == 0
+        ? null
+        : scenes.where((s) => s.id == sceneId).firstOrNull ??
+              LightEffect(sceneId, 'Scène $sceneId');
     final r = result['r'] as int?;
     final g = result['g'] as int?;
     final b = result['b'] as int?;
@@ -94,6 +98,7 @@ abstract final class WizProtocol {
           : Rgb.white,
       brightness: (result['dimming'] as int? ?? 100).clamp(0, 100),
       effect: effect,
+      whiteTemperature: r == null ? result['temp'] as int? : null,
       speed: rawSpeed == null
           ? 50
           : ((rawSpeed - minSpeed) * 100 / (maxSpeed - minSpeed)).round().clamp(

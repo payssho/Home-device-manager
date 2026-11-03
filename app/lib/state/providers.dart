@@ -45,15 +45,14 @@ class DevicesNotifier extends AsyncNotifier<List<Device>> {
     (list) => [for (final d in list) d.id == id ? d.copyWith(name: name) : d],
   );
 
-  Future<void> remove(String id) async {
-    await _update(
-      (list) => [
-        for (final d in list)
-          if (d.id != id) d,
-      ],
-    );
-    ref.invalidate(lightProvider(id));
-  }
+  /// Le [LightController] de l'appareil se reconstruit tout seul et ferme
+  /// sa connexion.
+  Future<void> remove(String id) => _update(
+    (list) => [
+      for (final d in list)
+        if (d.id != id) d,
+    ],
+  );
 
   Future<void> _update(List<Device> Function(List<Device>) change) async {
     final next = change(await future);
@@ -99,22 +98,34 @@ class LightController extends Notifier<LightView> {
   LightState? _pending;
   bool _sending = false;
 
+  /// Incrémenté à chaque action de l'utilisateur, pour ne pas écraser son
+  /// choix par un état lu avant.
+  int _edits = 0;
+
   List<LightEffect> get effects => _driver.effects;
 
   @override
   LightView build() {
-    final device = ref
-        .read(devicesProvider)
-        .value
-        ?.where((d) => d.id == deviceId)
-        .firstOrNull;
+    // Se reconstruit quand l'appareil est ajouté ou supprimé, pas quand il est
+    // renommé : la connexion ne dépend que du protocole et de l'adresse.
+    final registered = ref.watch(
+      devicesProvider.select(
+        (devices) => devices.value?.any((d) => d.id == deviceId) ?? false,
+      ),
+    );
+    final device = registered
+        ? ref
+              .read(devicesProvider)
+              .requireValue
+              .firstWhere((d) => d.id == deviceId)
+        : null;
     // L'appareil peut avoir été supprimé alors qu'un écran l'affiche encore.
     _driver = device == null
         ? _MissingDriver()
         : ref.read(driverFactoryProvider)(device);
     final sub = _driver.reportedStates.listen((light) {
       // Pendant un envoi, l'état local est plus récent que celui de la lampe.
-      if (!_sending) state = state.copyWith(light: light, status: state.status);
+      if (!_sending) _show(light);
     });
     ref.onDispose(() {
       sub.cancel();
@@ -126,11 +137,13 @@ class LightController extends Notifier<LightView> {
 
   Future<void> connect() async {
     state = state.copyWith(status: LinkStatus.connecting);
+    final edits = _edits;
     try {
       await _driver.connect();
       final light = await _driver.readState();
       if (!ref.mounted) return;
-      state = state.copyWith(light: light, status: LinkStatus.connected);
+      state = state.copyWith(status: LinkStatus.connected);
+      if (light != null && edits == _edits) _show(light);
     } catch (e) {
       if (!ref.mounted) return;
       state = state.copyWith(status: LinkStatus.error, error: '$e');
@@ -141,10 +154,19 @@ class LightController extends Notifier<LightView> {
   /// un glissement de curseur, seuls le premier et le dernier état partent :
   /// les intermédiaires sont remplacés tant qu'un envoi est en cours.
   void update(LightState light) {
+    _edits++;
     state = state.copyWith(light: light, status: state.status);
     _pending = light;
     if (!_sending) _flush();
   }
+
+  /// Affiche un état venu de l'appareil. Éteint, l'appareil ne dit rien de sa
+  /// couleur (iStrip+ renvoie noir à 0 %) : on garde les réglages connus pour
+  /// les retrouver au rallumage.
+  void _show(LightState light) => state = state.copyWith(
+    light: light.on ? light : state.light.copyWith(on: false),
+    status: state.status,
+  );
 
   Future<void> _flush() async {
     _sending = true;
