@@ -29,11 +29,26 @@ android {
         versionName = flutter.versionName
     }
 
+    // Clé de signature fournie par la CI (secrets GitHub), pour que chaque
+    // nouvelle version s'installe par-dessus la précédente. Sans elle, l'APK
+    // est signé avec la clé de debug de la machine qui le construit.
+    val keystore = System.getenv("ANDROID_KEYSTORE_PATH")
+    signingConfigs {
+        if (keystore != null) {
+            create("ci") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(
+                if (keystore != null) "ci" else "debug",
+            )
         }
     }
 }

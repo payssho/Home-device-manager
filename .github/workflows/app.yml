@@ -10,6 +10,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: app
@@ -33,10 +35,35 @@ jobs:
       - run: flutter test
 
       - name: Build APK
-        run: flutter build apk --release
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          fi
+          flutter build apk --release \
+            --build-name=1.0.${{ github.run_number }} \
+            --build-number=${{ github.run_number }}
+          cp build/app/outputs/flutter-apk/app-release.apk ma-maison.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: ma-maison-apk
-          path: app/build/app/outputs/flutter-apk/app-release.apk
+          path: app/ma-maison.apk
           retention-days: 30
+
+      # Chaque push sur main publie une release : l'APK se télécharge
+      # directement depuis le téléphone (app GitHub ou navigateur).
+      - name: Publish release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.0.${{ github.run_number }}" ma-maison.apk \
+            --target "${{ github.sha }}" \
+            --title "Ma maison 1.0.${{ github.run_number }}" \
+            --notes "$(git log -1 --pretty=%B | sed '/^Co-Authored-By/d;/^Claude-Session/d')" \
+            --latest
