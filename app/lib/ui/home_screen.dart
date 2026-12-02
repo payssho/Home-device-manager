@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/device.dart';
 import '../state/providers.dart';
 import 'add_device_screen.dart';
+import 'projecteur_screen.dart';
 import 'widgets/ambiance.dart';
 import 'widgets/device_tile.dart';
 
@@ -114,7 +115,16 @@ class _Header extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Ma maison', style: text.displayMedium),
+          Row(
+            children: [
+              Expanded(child: Text('Ma maison', style: text.displayMedium)),
+              IconButton.filledTonal(
+                tooltip: 'Télécommande du projecteur',
+                onPressed: () => openProjecteur(context),
+                icon: const Icon(Icons.videocam_outlined),
+              ),
+            ],
+          ),
           if (summary != null) ...[
             const SizedBox(height: 6),
             Text(

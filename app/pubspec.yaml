@@ -39,6 +39,8 @@ dependencies:
   shared_preferences: ^2.5.6
   pointycastle: ^4.0.0
   flex_color_picker: ^4.0.0
+  # Recherche du projecteur sur le réseau (mDNS), paquet de l'équipe Flutter.
+  multicast_dns: ^0.3.3
 
 dev_dependencies:
   flutter_test:
