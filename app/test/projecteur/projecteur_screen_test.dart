@@ -122,6 +122,37 @@ void main() {
     );
   });
 
+  testWidgets('deux doigts défilent sur le côté, une touche à deux revient', (
+    tester,
+  ) async {
+    final client = await ouvrir(tester);
+    client.passer(EtatLiaison.connecte);
+    await tester.pumpAndSettle();
+    final centre = tester.getCenter(find.byKey(const Key('pave-tactile')));
+
+    // Deux doigts qui glissent vers la gauche : la rangée défile vers la droite.
+    final a = await tester.startGesture(centre);
+    final b = await tester.startGesture(centre + const Offset(40, 0));
+    for (var i = 0; i < 8; i++) {
+      await a.moveBy(const Offset(-12, 0));
+      await b.moveBy(const Offset(-12, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await a.up();
+    await b.up();
+    await tester.pump();
+    expect(client.commandes, contains('defiler droite'));
+
+    // Deux doigts posés puis levés sans bouger : Retour.
+    final c = await tester.startGesture(centre);
+    final d = await tester.startGesture(centre + const Offset(40, 0));
+    await tester.pump(const Duration(milliseconds: 60));
+    await c.up();
+    await d.up();
+    await tester.pump();
+    expect(client.commandes.last, 'touche retour');
+  });
+
   testWidgets('le mode Croix montre la croix et OK', (tester) async {
     final client = await ouvrir(tester);
     client.passer(EtatLiaison.connecte);

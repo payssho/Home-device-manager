@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -412,14 +413,15 @@ class _Telecommande extends StatelessWidget {
   }
 }
 
-/// Pavé tactile : un doigt déplace le pointeur, une touche clique, deux
-/// doigts font défiler.
+/// Pavé tactile façon PC : un doigt déplace le pointeur (plus vite quand on
+/// glisse vite), une touche clique, deux doigts font défiler dans les quatre
+/// sens (les rangées de Netflix), une touche à deux doigts fait Retour.
 class PaveTactile extends StatefulWidget {
-  const PaveTactile({super.key, required this.client, this.sensibilite = 1.8});
+  const PaveTactile({super.key, required this.client, this.sensibilite = 1.6});
 
   final TelecommandeProjecteur client;
 
-  /// Pixels du projecteur par pixel du téléphone.
+  /// Pixels du projecteur par pixel du téléphone, à vitesse lente.
   final double sensibilite;
 
   @override
@@ -427,8 +429,16 @@ class PaveTactile extends StatefulWidget {
 }
 
 class _PaveTactileState extends State<PaveTactile> {
-  double _dx = 0, _dy = 0, _defilement = 0;
+  double _dx = 0, _dy = 0;
+  Offset _defilement = Offset.zero;
   Timer? _envoi;
+
+  // Doigts posés, suivis à la main : une touche à deux doigts sans bouger
+  // ne déclenche aucun geste de Flutter (ni glissé, ni pincement).
+  final _poses = <int>{};
+  int _doigtsMax = 0;
+  double _trajet = 0;
+  DateTime _debut = DateTime.now();
 
   @override
   void dispose() {
@@ -436,10 +446,18 @@ class _PaveTactileState extends State<PaveTactile> {
     super.dispose();
   }
 
+  /// Accélération douce, comme un pavé de portable : les petits gestes
+  /// restent précis, un geste rapide traverse l'écran.
+  double _gain(Offset delta) {
+    final vitesse = delta.distance;
+    return widget.sensibilite * (1 + (vitesse / 12).clamp(0, 1.5));
+  }
+
   /// Regroupe les mouvements : un message toutes les 16 ms au plus.
   void _bouger(Offset delta) {
-    _dx += delta.dx * widget.sensibilite;
-    _dy += delta.dy * widget.sensibilite;
+    final g = _gain(delta);
+    _dx += delta.dx * g;
+    _dy += delta.dy * g;
     _envoi ??= Timer(const Duration(milliseconds: 16), () {
       _envoi = null;
       widget.client.souris(_dx, _dy);
@@ -448,12 +466,45 @@ class _PaveTactileState extends State<PaveTactile> {
     });
   }
 
-  void _deuxDoigts(double dy) {
-    _defilement += dy;
-    if (_defilement.abs() < 60) return;
-    // Deux doigts qui montent : on descend dans la page, comme sur un écran.
-    widget.client.defiler(_defilement < 0 ? Sens.bas : Sens.haut, force: 0.6);
-    _defilement = 0;
+  void _deuxDoigts(Offset delta) {
+    _defilement += delta;
+    const seuil = 60.0;
+    if (_defilement.dy.abs() >= seuil &&
+        _defilement.dy.abs() >= _defilement.dx.abs()) {
+      // Deux doigts qui montent : on descend dans la page, comme sur un écran.
+      widget.client.defiler(
+        _defilement.dy < 0 ? Sens.bas : Sens.haut,
+        force: 0.6,
+      );
+      _defilement = Offset.zero;
+    } else if (_defilement.dx.abs() >= seuil) {
+      widget.client.defiler(
+        _defilement.dx < 0 ? Sens.droite : Sens.gauche,
+        force: 0.6,
+      );
+      _defilement = Offset.zero;
+    }
+  }
+
+  void _pose(PointerDownEvent e) {
+    if (_poses.isEmpty) {
+      _debut = DateTime.now();
+      _trajet = 0;
+      _doigtsMax = 0;
+    }
+    _poses.add(e.pointer);
+    _doigtsMax = math.max(_doigtsMax, _poses.length);
+  }
+
+  void _leve(PointerEvent e) {
+    _poses.remove(e.pointer);
+    if (_poses.isNotEmpty) return;
+    final court = DateTime.now().difference(_debut).inMilliseconds < 350;
+    if (_doigtsMax >= 2 && court && _trajet < 24) {
+      HapticFeedback.lightImpact();
+      widget.client.touche(Touche.retour);
+    }
+    _defilement = Offset.zero;
   }
 
   @override
@@ -461,37 +512,82 @@ class _PaveTactileState extends State<PaveTactile> {
     final theme = Theme.of(context);
     return Semantics(
       label: 'Pavé tactile',
-      child: GestureDetector(
-        key: const Key('pave-tactile'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          HapticFeedback.selectionClick();
-          widget.client.clic();
-        },
-        onScaleUpdate: (d) => d.pointerCount >= 2
-            ? _deuxDoigts(d.focalPointDelta.dy)
-            : _bouger(d.focalPointDelta),
-        onScaleEnd: (_) => _defilement = 0,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(Radii.panel),
-            border: Border.all(color: theme.colorScheme.outline),
-          ),
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                'Glisse pour bouger le pointeur, touche pour cliquer. '
-                'Deux doigts pour défiler.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+      child: Listener(
+        onPointerDown: _pose,
+        onPointerMove: (e) => _trajet += e.delta.distance,
+        onPointerUp: _leve,
+        onPointerCancel: _leve,
+        child: GestureDetector(
+          key: const Key('pave-tactile'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            // Le premier doigt d'une touche à deux doigts n'est pas un clic.
+            if (_doigtsMax >= 2) return;
+            HapticFeedback.selectionClick();
+            widget.client.clic();
+          },
+          onScaleUpdate: (d) => d.pointerCount >= 2
+              ? _deuxDoigts(d.focalPointDelta)
+              : _bouger(d.focalPointDelta),
+          onScaleEnd: (_) => _defilement = Offset.zero,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(Radii.panel),
+              border: Border.all(color: theme.colorScheme.outline),
+            ),
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: DefaultTextStyle.merge(
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  child: const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _Geste(Icons.touch_app_outlined, 'Toucher pour cliquer'),
+                      _Geste(
+                        Icons.swipe_vertical_outlined,
+                        'Deux doigts pour défiler',
+                      ),
+                      _Geste(
+                        Icons.undo_rounded,
+                        'Toucher à deux doigts pour revenir',
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Une ligne du rappel des gestes, discrète, en bas du pavé.
+class _Geste extends StatelessWidget {
+  const _Geste(this.icone, this.texte);
+
+  final IconData icone;
+  final String texte;
+
+  @override
+  Widget build(BuildContext context) {
+    final couleur = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icone, size: 16, color: couleur),
+          const SizedBox(width: 8),
+          Text(texte),
+        ],
       ),
     );
   }
