@@ -1,5 +1,7 @@
 # Home device manager
 
+> Reprise du projet : tout le contexte (décisions, protocoles, état, reste à faire) est dans [docs/CONTEXTE.md](docs/CONTEXTE.md).
+
 Application Android (Flutter) pour piloter les appareils de la maison depuis le téléphone, sans cloud ni compte.
 
 | Appareil | Liaison | État |
@@ -18,7 +20,7 @@ Application Android (Flutter) pour piloter les appareils de la maison depuis le 
 
 ## Installer l'APK
 
-Chaque push lance le workflow **App mobile**, qui analyse, teste et construit l'APK. Il se télécharge dans l'onglet *Actions* de GitHub, sous l'artefact `ma-maison-apk`. Sur le téléphone, autorise l'installation d'applications de sources inconnues pour l'installer.
+Chaque push sur `main` publie une release GitHub avec `ma-maison.apk`, téléchargeable directement depuis le téléphone. Sur les autres branches, le workflow **App mobile** analyse, teste et construit l'APK, disponible dans l'onglet *Actions* sous l'artefact `ma-maison-apk`. Sur le téléphone, autorise l'installation d'applications de sources inconnues pour l'installer.
 
 ## Démo web
 
