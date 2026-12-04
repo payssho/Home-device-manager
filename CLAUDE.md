@@ -2,11 +2,13 @@
 
 Projet personnel de Marius : app Android (Galaxy S25) pour piloter ses appareils (lampe iStrip+, ampoules WiZ, plus tard récepteur audio et box télé maison). Répondre et écrire l'interface en français.
 
+**L'app vit désormais dans `payssho/Smart-TV-config` (`telephone/`, ADR 0028).** `app/` est une copie recopiée par `scripts/telephone/recopier-dans-hdm.sh` : toute modification se fait là-bas, puis on recopie ici dans une PR.
+
 ## Commandes (depuis `app/`)
 
 - `flutter test` : tous les tests. Les protocoles sont vérifiés contre des vecteurs de l'implémentation Python de référence ; le driver WiZ est testé contre une fausse ampoule UDP en local.
 - `flutter analyze` et `dart format lib test` : doivent passer (la CI échoue sinon).
-- Le SDK Android n'est pas téléchargeable dans l'environnement cloud (dl.google.com bloqué) : l'APK se construit dans GitHub Actions (`.github/workflows/app.yml`).
+- Le SDK Android n'est pas téléchargeable dans l'environnement cloud (dl.google.com bloqué) : l'APK se construit dans GitHub Actions (`.github/workflows/app.yml`, Flutter 3.50.0, copie du workflow `telephone.yml` de Smart-TV-config).
 
 ## Architecture
 

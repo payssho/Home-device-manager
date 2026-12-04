@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/device.dart';
@@ -11,8 +11,11 @@ import '../drivers/light_driver.dart';
 import '../drivers/wiz/wiz_protocol.dart';
 import '../main.dart';
 import '../state/providers.dart';
+import '../telecommande/client.dart';
+import '../telecommande/decouverte.dart';
 import '../ui/home_screen.dart';
 import '../ui/add_device_screen.dart';
+import '../ui/telecommande_screen.dart';
 import '../ui/widgets/device_tile.dart';
 
 /// Démo web : la vraie interface, avec des appareils simulés en mémoire.
@@ -24,6 +27,10 @@ void main() => runApp(
       deviceRepositoryProvider.overrideWithValue(_MemoryRepository()),
       driverFactoryProvider.overrideWithValue(_SimulatedLight.new),
       addDeviceScreenProvider.overrideWithValue((_) => const _DemoAddScreen()),
+      telecommandeProvider.overrideWithValue(_EcranSimule.new),
+      chercheurEcransProvider.overrideWithValue(
+        () async => const [EcranTrouve(nom: 'Projecteur', hote: 'demo')],
+      ),
     ],
     child: const HomeDeviceManagerApp(),
   ),
@@ -158,4 +165,71 @@ class _DemoAddScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Écran Veilleuse simulé : tout code à 4 chiffres est accepté, les
+/// commandes ne partent nulle part.
+class _EcranSimule extends ClientTelecommande {
+  final _flux = StreamController<EtatLiaison>.broadcast();
+  EtatLiaison _actuel = EtatLiaison.deconnecte;
+
+  void _passer(EtatLiaison e) {
+    _actuel = e;
+    _flux.add(e);
+  }
+
+  @override
+  Stream<EtatLiaison> get etats => _flux.stream;
+
+  @override
+  EtatLiaison get etat => _actuel;
+
+  @override
+  String? get nomEcran => 'Projecteur';
+
+  @override
+  Future<void> connecter(String hote, {String? jeton}) async {
+    _passer(EtatLiaison.connexion);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    _passer(jeton == null ? EtatLiaison.codeDemande : EtatLiaison.connecte);
+  }
+
+  @override
+  void donnerCode(String code) => _passer(EtatLiaison.connecte);
+
+  @override
+  void souris(double dx, double dy) {}
+
+  @override
+  void clic() {}
+
+  @override
+  void defiler(Sens sens, {double force = 1}) {}
+
+  @override
+  void touche(Touche t) {}
+
+  @override
+  Future<bool> ecrire(String texte) async => true;
+
+  @override
+  Future<bool> lancer(String paquet) async => true;
+
+  @override
+  Future<List<AppliEcran>> applis() async => const [
+    AppliEcran(paquet: 'com.canal.android.canal', nom: 'Canal+'),
+    AppliEcran(paquet: 'deezer.android.app', nom: 'Deezer'),
+    AppliEcran(paquet: 'com.netflix.mediaclient', nom: 'Netflix'),
+    AppliEcran(paquet: 'tv.twitch.android.app', nom: 'Twitch'),
+    AppliEcran(paquet: 'com.google.android.youtube', nom: 'YouTube'),
+  ];
+
+  @override
+  Future<bool> envoyerLampes(List<Device> lampes) async => true;
+
+  @override
+  Future<void> fermer() async => _passer(EtatLiaison.deconnecte);
+
+  @override
+  Future<void> dispose() async => _flux.close();
 }

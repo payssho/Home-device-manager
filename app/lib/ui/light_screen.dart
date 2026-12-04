@@ -1,5 +1,5 @@
 import 'package:flex_color_picker/flex_color_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -122,14 +122,16 @@ class _LightScreenState extends ConsumerState<LightScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 32),
-                                _PowerColumn(
-                                  light: light,
-                                  glow: glow,
-                                  busy: view.status == LinkStatus.connecting,
-                                  onToggle: () {
-                                    HapticFeedback.selectionClick();
-                                    update(light.copyWith(on: !light.on));
-                                  },
+                                Flexible(
+                                  child: _PowerColumn(
+                                    light: light,
+                                    glow: glow,
+                                    busy: view.status == LinkStatus.connecting,
+                                    onToggle: () {
+                                      HapticFeedback.selectionClick();
+                                      update(light.copyWith(on: !light.on));
+                                    },
+                                  ),
                                 ),
                               ],
                             ),
@@ -176,15 +178,18 @@ class _PowerColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          light.on ? '${light.brightness} %' : 'Éteinte',
-          style: text.displayMedium,
+        // La valeur en grand, seule : le variateur dit déjà ce qu'elle règle.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            light.on ? '${light.brightness} %' : 'Éteinte',
+            style: text.displayMedium,
+          ),
         ),
-        Text('Luminosité', style: text.bodySmall?.copyWith(color: muted)),
         const SizedBox(height: 32),
         BulbButton(
           icon: Icons.power_settings_new,
@@ -194,11 +199,6 @@ class _PowerColumn extends StatelessWidget {
           size: 72,
           label: light.on ? 'Éteindre' : 'Allumer',
           onPressed: onToggle,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          light.on ? 'Éteindre' : 'Allumer',
-          style: text.labelMedium?.copyWith(color: muted),
         ),
       ],
     );
