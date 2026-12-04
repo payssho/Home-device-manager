@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_device_manager/core/device.dart';
@@ -30,8 +30,11 @@ Future<FakeDriver> pumpApp(WidgetTester tester, List<Device> devices) async {
 void main() {
   testWidgets('accueil vide propose d\'ajouter un appareil', (tester) async {
     await pumpApp(tester, []);
-    expect(find.text('Aucune lumière pour l’instant'), findsOneWidget);
+    expect(find.text('Aucune lumière'), findsOneWidget);
     expect(find.text('Ajouter une lumière'), findsOneWidget);
+    // La télécommande reste sous le pouce, même sans lumière.
+    expect(find.text('Télécommande'), findsOneWidget);
+    expect(find.byTooltip('Tout éteindre'), findsNothing);
   });
 
   testWidgets('la carte allume et éteint la lampe', (tester) async {
@@ -43,14 +46,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(driver.applied.last.on, isFalse);
     expect(find.text('Éteinte'), findsOneWidget);
-    expect(find.text('Tout est éteint'), findsOneWidget);
   });
 
   testWidgets('« Tout éteindre » éteint chaque lumière allumée', (
     tester,
   ) async {
     final driver = await pumpApp(tester, [lamp]);
-    await tester.tap(find.text('Tout éteindre'));
+    await tester.tap(find.byTooltip('Tout éteindre'));
     await tester.pumpAndSettle();
     expect(driver.applied.last.on, isFalse);
   });
@@ -77,6 +79,7 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     await pumpApp(tester, [lamp]);
+    expect(tester.takeException(), isNull);
     await tester.tap(find.text('Lampe salon'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/device.dart';
 import '../state/providers.dart';
 import 'add_device_screen.dart';
+import 'telecommande_screen.dart';
 import 'widgets/ambiance.dart';
 import 'widgets/device_tile.dart';
 
@@ -29,13 +30,7 @@ class HomeScreen extends ConsumerWidget {
           bottom: false,
           child: CustomScrollView(
             slivers: [
-              SliverToBoxAdapter(
-                child: _Header(
-                  summary: devices.hasValue && list.isNotEmpty
-                      ? _summary(litCount, list.length)
-                      : null,
-                ),
-              ),
+              const SliverToBoxAdapter(child: _Header()),
               switch (devices) {
                 AsyncData(:final value) when value.isEmpty =>
                   const SliverFillRemaining(
@@ -63,11 +58,11 @@ class HomeScreen extends ConsumerWidget {
           ),
         ),
       ),
-      bottomNavigationBar: list.isEmpty
-          ? null
-          : _BottomActions(
-              anyLit: litCount > 0,
-              onAllOff: () {
+      bottomNavigationBar: _BottomActions(
+        hasLights: list.isNotEmpty,
+        onAllOff: litCount == 0
+            ? null
+            : () {
                 HapticFeedback.mediumImpact();
                 for (var i = 0; i < list.length; i++) {
                   if (!views[i].light.on) continue;
@@ -76,16 +71,8 @@ class HomeScreen extends ConsumerWidget {
                       .update(views[i].light.copyWith(on: false));
                 }
               },
-            ),
+      ),
     );
-  }
-
-  static String _summary(int lit, int total) {
-    if (lit == 0) return 'Tout est éteint';
-    if (lit == total) {
-      return total == 1 ? 'La lumière est allumée' : 'Tout est allumé';
-    }
-    return '$lit sur $total allumée${lit > 1 ? 's' : ''}';
   }
 }
 
@@ -102,40 +89,24 @@ void openAddDevice(BuildContext context) => Navigator.of(context).push(
 );
 
 class _Header extends StatelessWidget {
-  const _Header({required this.summary});
-
-  final String? summary;
+  const _Header();
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 48, 24, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Ma maison', style: text.displayMedium),
-          if (summary != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              summary!,
-              style: text.bodyLarge?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 48, 24, 16),
+    child: Text('Ma maison', style: Theme.of(context).textTheme.displayMedium),
+  );
 }
 
-/// Les deux gestes du soir, à portée de pouce.
+/// Les gestes du soir, sous le pouce : la télécommande d'abord, puis tout
+/// éteindre et ajouter une lumière.
 class _BottomActions extends StatelessWidget {
-  const _BottomActions({required this.anyLit, required this.onAllOff});
+  const _BottomActions({required this.hasLights, required this.onAllOff});
 
-  final bool anyLit;
-  final VoidCallback onAllOff;
+  final bool hasLights;
+
+  /// `null` quand rien n'est allumé.
+  final VoidCallback? onAllOff;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -144,17 +115,35 @@ class _BottomActions extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: FilledButton.tonalIcon(
-              onPressed: anyLit ? onAllOff : null,
-              icon: const Icon(Icons.bedtime_outlined),
-              label: const Text('Tout éteindre'),
+            child: FilledButton.icon(
+              onPressed: () => openTelecommande(context),
+              icon: const Icon(Icons.settings_remote_outlined),
+              label: const Text(
+                'Télécommande',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
+          if (hasLights) ...[
+            const SizedBox(width: 8),
+            SizedBox.square(
+              dimension: 56,
+              child: IconButton.filledTonal(
+                tooltip: 'Tout éteindre',
+                onPressed: onAllOff,
+                icon: const Icon(Icons.bedtime_outlined),
+              ),
+            ),
+          ],
           const SizedBox(width: 8),
-          FilledButton.icon(
-            onPressed: () => openAddDevice(context),
-            icon: const Icon(Icons.add),
-            label: const Text('Ajouter'),
+          SizedBox.square(
+            dimension: 56,
+            child: IconButton.filledTonal(
+              tooltip: 'Ajouter une lumière',
+              onPressed: () => openAddDevice(context),
+              icon: const Icon(Icons.add),
+            ),
           ),
         ],
       ),
@@ -173,29 +162,19 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Aucune lumière pour l’instant',
-            style: theme.textTheme.headlineSmall,
-          ),
+          Text('Aucune lumière', style: theme.textTheme.headlineSmall),
           const SizedBox(height: 8),
           Text(
-            'Ajoute ta lampe iStrip+ en Bluetooth ou tes ampoules WiZ en '
-            'Wi‑Fi : elles s’allumeront d’ici.',
+            'Lampe iStrip+ ou ampoules WiZ.',
             style: theme.textTheme.bodyLarge?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          const Spacer(),
-          SafeArea(
-            top: false,
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: () => openAddDevice(context),
-                icon: const Icon(Icons.add),
-                label: const Text('Ajouter une lumière'),
-              ),
-            ),
+          const SizedBox(height: 24),
+          FilledButton.tonalIcon(
+            onPressed: () => openAddDevice(context),
+            icon: const Icon(Icons.add),
+            label: const Text('Ajouter une lumière'),
           ),
         ],
       ),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Identité visuelle « veilleuse » : une pièce dans la pénombre que les
 /// lumières de la maison éclairent. Le seul accent fort de l'interface est la
