@@ -16,6 +16,10 @@ class FauxEcran {
   final ServerSocket _serveur;
   final recus = <Map<String, dynamic>>[];
   final jetons = <String>{};
+  final _liaisons = <Socket>[];
+
+  /// Faux : l'écran ne répond plus (liaison morte sans fermeture).
+  bool repond = true;
   String code = '4821';
   var _n = 0;
 
@@ -23,7 +27,16 @@ class FauxEcran {
 
   Future<void> fermer() => _serveur.close();
 
+  /// Coupe brutalement les liaisons ouvertes, comme un écran qui s'éteint.
+  void couper() {
+    for (final s in _liaisons) {
+      s.destroy();
+    }
+    _liaisons.clear();
+  }
+
   Future<void> _servir(Socket s) async {
+    _liaisons.add(s);
     void envoyer(Map<String, dynamic> m) =>
         s.add(utf8.encode('${jsonEncode(m)}\n'));
     var appaire = false;
@@ -35,6 +48,7 @@ class FauxEcran {
             .transform(const LineSplitter())) {
       final m = (jsonDecode(ligne) as Map).cast<String, dynamic>();
       recus.add(m);
+      if (!repond) continue;
       if (!appaire) {
         if (m['t'] == 'bonjour') {
           if (jetons.contains(m['jeton'])) {

@@ -122,4 +122,32 @@ void main() {
     expect(client.etat, EtatLiaison.deconnecte);
     await expectLater(client.applis(), throwsA(anything));
   });
+
+  test('vérifier : vrai tant que l\'écran répond au ping', () async {
+    await appairer();
+    expect(await client.verifier(), isTrue);
+    expect(client.etat, EtatLiaison.connecte);
+  });
+
+  test(
+    'vérifier : une liaison muette est fermée, pour se reconnecter',
+    () async {
+      await appairer();
+      projecteur.repond = false;
+      final ok = await client.verifier(
+        delai: const Duration(milliseconds: 200),
+      );
+      expect(ok, isFalse);
+      expect(client.etat, EtatLiaison.deconnecte);
+    },
+  );
+
+  test('écran coupé : le client passe à déconnecté', () async {
+    await appairer();
+    projecteur.couper();
+    await attendre(client, EtatLiaison.deconnecte);
+    // Les commandes suivantes ne lèvent rien.
+    client.clic();
+    client.touche(Touche.ok);
+  });
 }

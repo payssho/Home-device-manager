@@ -103,11 +103,19 @@ class ClientTelecommande {
       );
       s.setOption(SocketOption.tcpNoDelay, true);
       _socket = s;
+      // Une écriture sur une liaison coupée (Wi‑Fi perdu, téléphone en
+      // veille) échoue ici : sans cela, l'erreur restait muette et l'écran
+      // affichait « connecté » alors que plus rien ne partait.
+      unawaited(s.done.then((_) {}, onError: (_) => _perdu(s)));
       _lignes = s
           .cast<List<int>>()
           .transform(utf8.decoder)
           .transform(const LineSplitter())
-          .listen(_recevoir, onDone: _perdu, onError: (_) => _perdu());
+          .listen(
+            _recevoir,
+            onDone: () => _perdu(s),
+            onError: (_) => _perdu(s),
+          );
       _envoyer({'t': 'bonjour', 'nom': nomTelephone, 'jeton': ?jeton});
     } on Object {
       _changer(EtatLiaison.refuse);
@@ -154,6 +162,20 @@ class ClientTelecommande {
         'liste': [for (final d in lampes) d.toJson()],
       }, 'lampes'))['ok'] ==
       true;
+
+  /// Vérifie que l'écran répond encore (au retour dans l'app : Android a pu
+  /// couper la liaison sans prévenir). Faux, et la liaison est fermée, s'il
+  /// ne répond pas à temps : il faut alors se reconnecter.
+  Future<bool> verifier({Duration delai = const Duration(seconds: 2)}) async {
+    if (_etat != EtatLiaison.connecte) return false;
+    try {
+      await _demande({'t': 'ping'}, 'pong', delai: delai);
+      return true;
+    } on Object {
+      await fermer();
+      return false;
+    }
+  }
 
   Future<void> fermer() async {
     _ping?.cancel();
@@ -204,7 +226,9 @@ class ClientTelecommande {
     }
   }
 
-  void _perdu() {
+  void _perdu(Socket s) {
+    // Une ancienne liaison qui se ferme après une reconnexion ne compte pas.
+    if (!identical(s, _socket)) return;
     _ping?.cancel();
     _socket = null;
     _echouerAttentes();
@@ -222,19 +246,34 @@ class ClientTelecommande {
     if (_etat == EtatLiaison.connecte) _envoyer(m);
   }
 
-  Future<Map<String, dynamic>> _demande(Map<String, dynamic> m, String type) {
+  Future<Map<String, dynamic>> _demande(
+    Map<String, dynamic> m,
+    String type, {
+    Duration delai = const Duration(seconds: 5),
+  }) {
     if (_etat != EtatLiaison.connecte) {
       return Future.error(const SocketException('pas connecté'));
     }
     final c = _attentes[type] ??= Completer();
     _envoyer(m);
-    return c.future.timeout(const Duration(seconds: 5));
+    return c.future.timeout(
+      delai,
+      onTimeout: () {
+        if (identical(_attentes[type], c)) _attentes.remove(type);
+        throw TimeoutException('pas de réponse', delai);
+      },
+    );
   }
 
   void _envoyer(Map<String, dynamic> m) {
     final s = _socket;
     if (s == null) return;
-    s.add(utf8.encode('${jsonEncode(m)}\n'));
+    try {
+      s.add(utf8.encode('${jsonEncode(m)}\n'));
+    } on Object {
+      // Liaison déjà fermée de l'autre côté.
+      _perdu(s);
+    }
   }
 
   void _changer(EtatLiaison e) {

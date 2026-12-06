@@ -92,13 +92,22 @@ class _PaveTactileState extends State<PaveTactile> {
     _doigtsMax = math.max(_doigtsMax, _poses.length);
   }
 
+  /// Le clic et la touche à deux doigts se décident ici, au lever, d'après
+  /// la durée et le trajet. Avant le 6/12, le clic passait par le `onTap` de
+  /// Flutter, perdu dès que le doigt bougeait un peu (entre 18 et 36 px, ni
+  /// toucher ni glissé) : le pavé semblait ne pas cliquer.
   void _leve(PointerEvent e) {
     _poses.remove(e.pointer);
     if (_poses.isNotEmpty) return;
     final court = DateTime.now().difference(_debut).inMilliseconds < 350;
-    if (_doigtsMax >= 2 && court && _trajet < 24) {
-      HapticFeedback.lightImpact();
-      widget.client.touche(Touche.retour);
+    if (court && _trajet < 24 && e is PointerUpEvent) {
+      if (_doigtsMax >= 2) {
+        HapticFeedback.lightImpact();
+        widget.client.touche(Touche.retour);
+      } else {
+        HapticFeedback.selectionClick();
+        widget.client.clic();
+      }
     }
     _defilement = Offset.zero;
   }
@@ -128,13 +137,6 @@ class _PaveTactileState extends State<PaveTactile> {
                   child: GestureDetector(
                     key: const Key('pave-tactile'),
                     behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      // Le premier doigt d'une touche à deux doigts n'est pas
-                      // un clic.
-                      if (_doigtsMax >= 2) return;
-                      HapticFeedback.selectionClick();
-                      widget.client.clic();
-                    },
                     onScaleUpdate: (d) => d.pointerCount >= 2
                         ? _deuxDoigts(d.focalPointDelta)
                         : _bouger(d.focalPointDelta),
