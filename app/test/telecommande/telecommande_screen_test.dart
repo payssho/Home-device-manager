@@ -155,6 +155,33 @@ void main() {
     expect(client.commandes.last, 'touche retour');
   });
 
+  testWidgets('une touche qui bouge un peu clique quand même', (tester) async {
+    final client = await ouvrir(tester);
+    client.passer(EtatLiaison.connecte);
+    await tester.pumpAndSettle();
+    final centre = tester.getCenter(find.byKey(const Key('pave-tactile')));
+    // 20 px : trop pour un « toucher » de Flutter, trop peu pour un glissé.
+    final doigt = await tester.startGesture(centre);
+    await doigt.moveBy(const Offset(20, 0));
+    await tester.pump(const Duration(milliseconds: 40));
+    await doigt.up();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(client.commandes.last, 'clic');
+  });
+
+  testWidgets('un glissé ne clique pas', (tester) async {
+    final client = await ouvrir(tester);
+    client.passer(EtatLiaison.connecte);
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const Key('pave-tactile')),
+      const Offset(120, 0),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(client.commandes, isNot(contains('clic')));
+    expect(client.commandes, contains('souris'));
+  });
+
   testWidgets('le mode Croix montre la croix et OK', (tester) async {
     final client = await ouvrir(tester);
     client.passer(EtatLiaison.connecte);

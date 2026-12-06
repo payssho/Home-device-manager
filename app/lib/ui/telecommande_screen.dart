@@ -81,10 +81,19 @@ class _TelecommandeScreenState extends ConsumerState<TelecommandeScreen>
 
   /// Au retour dans l'app, la liaison a souvent été coupée par Android :
   /// on la reprend sans rien demander.
+  /// Si elle a l'air encore ouverte, on vérifie qu'elle répond : une liaison
+  /// coupée en silence avalait toutes les touches sans rien dire.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _etat == EtatLiaison.deconnecte) {
-      _reprendre();
+    if (state != AppLifecycleState.resumed) return;
+    switch (_etat) {
+      case EtatLiaison.deconnecte:
+        _reprendre();
+      case EtatLiaison.connecte:
+        _client.verifier().then((ok) {
+          if (!ok && mounted) _reprendre();
+        });
+      default:
     }
   }
 
